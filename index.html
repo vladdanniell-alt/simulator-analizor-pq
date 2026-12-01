@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulator analizor PQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool for an engineer: precise, calm, hands-on like a lab bench
+   IDEA a handheld three-phase power quality analyzer lying on a steel bench, wired to a switchboard, with the lesson sheet beside it
+   PICTURE the instrument itself (housing, live screen, F-keys, menu keys, arrow pad) and the switchboard with leads and clamps you attach
+   COLOUR steel-panel ground, graphite housing with cobalt bumper, dark LCD with red/yellow/blue phase traces, alarm red for faults
+   TYPE Inter Tight for titles, Inter for text, JetBrains Mono for instrument readouts
+   LAYOUT laptop: instrument + bench left, lesson sheet + theory right; phone: title, instrument, lesson, bench, theory */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--ink:light-dark(#0c0f12,#eef1f4);--pan:light-dark(#f5f7f8,#1f2327);--line:light-dark(#aab4bd,#373e45);--mut:light-dark(#45505a,#a9b2bb);--red:light-dark(#c01c12,#ff6a5f);--ok:light-dark(#156b37,#66d38e);--acc:light-dark(#2448b0,#8aa6ff);--accbg:light-dark(#2448b0,#3d63d6);
+--s-bg:#0b1219;--s-ink:#dde6ee;--s-mut:#8fa0af;--s-grid:#1c2732;--c1:#ff6b5e;--c2:#ffd04a;--c3:#5fb0ff;--cn:#d3d9df;--s-ok:#5bd38c;--s-bad:#ff5a4f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;padding-bottom:18px;max-width:1400px;margin:0 auto}
+h1{font:600 clamp(30px,3.6vw,44px)/1.05 'Inter Tight',Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.top p{margin:0;max-width:64ch;color:var(--mut)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}
+.ctl label{display:grid;gap:4px;font-size:13px;color:var(--mut);font-weight:600}
+select{font:16px Inter,sans-serif;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--pan);color:var(--ink);max-width:100%}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scd{max-width:1400px;margin:0 auto 14px;padding:10px 14px;border-left:4px solid var(--accbg);background:var(--pan);border-radius:0 10px 10px 0;font-size:15px}
+.scd b{font-weight:600}
+.lab{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;max-width:1400px;margin:0 auto;padding-top:0}
+.colL,.colR{display:grid;gap:22px;align-content:start}
+.lab{grid-template-columns:minmax(0,500px) minmax(0,1fr)}
+@media(max-width:999px){.lab{grid-template-columns:minmax(0,1fr)}.colR,.colL{display:contents}.dev{order:1}.tut{order:2}.bench{order:3}.th{order:4}}
+/* instrument: portrait handheld, cobalt holster, graphite face */
+.dev{max-width:480px;width:100%;justify-self:center;color:#eef2f5}
+.jacks{width:80%;margin:0 auto;background:linear-gradient(#3c434a,#22272c);border-radius:16px 16px 0 0;padding:10px 14px 8px;display:flex;justify-content:space-between;gap:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.jg{display:grid;gap:4px}
+.jg>div{display:flex;gap:8px;justify-content:center}
+.jg>span{font:600 13px Inter,sans-serif;color:#aeb8c1;text-align:center;white-space:nowrap}
+.jk{display:grid;justify-items:center;gap:2px;font:600 13px Inter,sans-serif;color:#dfe5ea}
+.jk i{width:24px;height:24px;border-radius:50%;background:#090b0d;border:4px solid var(--jc);box-shadow:inset 0 2px 3px #000}
+.jk.cl i{border-radius:6px;width:26px}
+.jk.on i{background:radial-gradient(circle,var(--jc) 0 38%,#222 40% 100%)}
+.hol{background:linear-gradient(160deg,#3d6be0,#2349a8 55%,#1d3d8c);border-radius:36px;padding:14px;box-shadow:0 4px 0 #142c66,inset 0 1px 0 rgba(255,255,255,.25)}
+.face{background:linear-gradient(170deg,#4b535b,#2e343a 45%,#262b30);border-radius:24px;padding:10px 14px 16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.dtop{display:flex;align-items:baseline;gap:10px;padding:2px 4px 8px}
+.brand{font:700 18px 'Inter Tight',sans-serif;letter-spacing:.01em}
+.mdl{font:600 13px Inter,sans-serif;color:#c3ccd4;flex:1}
+.led{width:11px;height:11px;border-radius:50%;background:#3a1512;box-shadow:inset 0 1px 2px #000;align-self:center}
+.led.on{background:#ff4a3d;box-shadow:0 0 8px #ff4a3d}
+.bez{background:#121619;border-radius:14px;padding:8px;box-shadow:inset 0 2px 8px rgba(0,0,0,.7)}
+.scr{background:var(--s-bg);border-radius:4px;overflow:hidden;color:var(--s-ink);font:14px/1.35 Inter,sans-serif;transition:filter .3s}
+.phb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:3px;background:#05090d}
+.phb div{display:flex;justify-content:space-between;align-items:baseline;gap:4px;padding:1px 6px;border-radius:2px;font:600 16px/1.35 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden}
+.phb small{font-size:13px;font-weight:400}
+.stat{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;padding:2px 8px;background:#0f1a25;border-bottom:1px solid var(--s-grid);font:13px 'JetBrains Mono',monospace;min-height:24px}
+.stat .nm{font-weight:600;color:#fff}
+.stat .sp{flex:1}
+.stat .hb{background:#b3261e;color:#fff;padding:0 6px;border-radius:3px}
+.stat .wb{color:var(--s-bad);font-weight:600}
+.body{height:350px;position:relative;overflow:hidden}
+.inf{display:flex;justify-content:flex-end;gap:12px;padding:2px 8px;font:13px 'JetBrains Mono',monospace;color:#cfe0ef;border-top:1px solid var(--s-grid);background:#0b1520}
+.skl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#1d4f86}
+.skl span{min-height:34px;display:grid;place-items:center;text-align:center;font:600 13px/1.1 Inter,sans-serif;padding:3px 2px;border-left:1px solid #0b2a4b;color:#fff}
+.skl span:first-child{border-left:0}
+.skl span.on{background:#e8eef5;color:#0b2a4b}
+.fk{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:12px 4px 4px}
+.fk .key{min-height:30px;border-radius:8px;background:linear-gradient(#4e7fd9,#2c58b0);font-size:13px}
+.key{min-height:44px;border-radius:10px;background:linear-gradient(#e9edf0,#c4ccd3);color:#1c232a;border:1px solid #15191d;box-shadow:0 3px 0 #15181b,inset 0 1px 0 rgba(255,255,255,.6);font:700 13px/1.1 Inter,sans-serif;cursor:pointer;padding:4px 6px;touch-action:manipulation}
+.fk .key,.dp .key{color:#fff}
+.key:active,.key.pr{transform:translateY(2px);box-shadow:0 1px 0 #15181b}
+.key.on{background:linear-gradient(#cf3a2e,#a52a21);color:#fff}
+.pad{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;padding:16px 4px 0}
+.kc{display:grid;gap:12px}
+.dp{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px;background:#1f2328;padding:8px;border-radius:50%;box-shadow:inset 0 2px 6px rgba(0,0,0,.6)}
+.dp .key{border-radius:50%;font-size:15px;padding:0;background:linear-gradient(#4e7fd9,#2c58b0)}
+.dp .okk{background:linear-gradient(#3a4148,#22272c);font-size:13px}
+.kb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 4px 0}
+.key.pwr{background:linear-gradient(#3f9a5a,#2a7442);color:#fff;font-size:18px}
+.key.hold{background:linear-gradient(#d0463a,#a3291f);color:#fff}
+.key.lit{font-size:18px}
+.key.hold.on{box-shadow:0 1px 0 #15181b,inset 0 0 0 3px #fff;transform:translateY(2px)}
+.hint{font-size:13px;color:var(--mut);padding:10px 4px 0;margin:0;text-align:center}
+@media(max-width:520px){.hol{padding:9px;border-radius:28px}.face{padding:8px 8px 12px}.bez{padding:5px}.fk{gap:6px}.pad{gap:8px}.dp{grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px)}.kb{gap:8px}.jacks{width:92%;padding:8px}.jg>div{gap:5px}.body{height:340px}}
+/* screen content */
+.sv{display:block}
+.sv text{font:13px 'JetBrains Mono',monospace;fill:var(--s-ink)}
+.sv .tk{fill:var(--s-mut)}
+.sv .gr{stroke:var(--s-grid);stroke-width:1}
+.sv .ax{stroke:#34465a;stroke-width:1}
+.sv .ci{fill:none;stroke:#263646}
+.scrl{height:100%;overflow:auto}
+.tb{width:100%;border-collapse:collapse;font:13px/1.3 'JetBrains Mono',monospace}
+.tb th,.tb td{padding:4px 8px;border-bottom:1px solid var(--s-grid);text-align:right;white-space:nowrap}
+.tb th:first-child{text-align:left;color:var(--s-mut);font-weight:400;white-space:normal}
+.tb thead th{color:var(--s-mut);font-weight:600;position:sticky;top:0;background:var(--s-bg)}
+.tb.sm th,.tb.sm td{padding:4px 5px}
+.tb .u{color:var(--s-mut);text-align:left}
+.tb tr.sel td,.tb tr.sel th{background:#1b3149}
+.ok{color:var(--s-ok)}.bad{color:var(--s-bad)}.mut{color:var(--s-mut)}
+.big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 8px 6px}
+.big div{background:#111d29;border-radius:6px;padding:4px 8px}
+.big i{font:600 13px Inter,sans-serif;font-style:normal}
+.big p{margin:0;font:600 17px/1.25 'JetBrains Mono',monospace;white-space:nowrap}
+.big small{font-size:13px;color:var(--s-mut);font-weight:400}
+.hh{display:flex;flex-wrap:wrap;gap:2px 14px;padding:6px 10px 0;font:13px 'JetBrains Mono',monospace;overflow:hidden}
+.cl{list-style:none;margin:0;padding:4px 10px}
+.cl li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:4px 0;border-bottom:1px solid var(--s-grid);font-size:13.5px;align-items:start}
+.bg{font:600 13px 'JetBrains Mono',monospace;border-radius:4px;padding:0 6px;text-align:center;min-width:34px}
+.bg.ok{background:#153826;color:#86e8ad}.bg.bad{background:#4a1a17;color:#ff9b93}
+.cl b{font-weight:600}
+.mr{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr) minmax(0,7em);gap:10px;align-items:center;padding:5px 10px;font-size:13.5px}
+.mr span:last-child{font-family:'JetBrains Mono',monospace;text-align:right;white-space:nowrap}
+.bar{height:18px;background:#15212d;border-radius:3px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--s-ok)}
+.bar i.x{background:var(--s-bad)}
+.bar b{position:absolute;left:66.6%;top:0;bottom:0;width:2px;background:#fff}
+.menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding:10px}
+.menu div{padding:6px 10px;border-radius:5px;cursor:pointer;font-size:14px;line-height:1.25;border:1px solid transparent}
+@media(max-width:620px){.menu{gap:2px 6px;padding:6px}.menu div{padding:5px 7px;font-size:13.5px}}
+.menu div.on{background:#24507e;border-color:#5fb0ff;color:#fff}
+.mh{padding:8px 10px 0;color:var(--s-mut);font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:10px}
+.tiles div{background:#111d29;border-radius:6px;padding:8px 10px}
+.tiles p{margin:0;font:600 19px/1.2 'JetBrains Mono',monospace;white-space:nowrap}
+.tiles span{font-size:13px;color:var(--s-mut)}
+.boot{height:100%;display:grid;place-content:center;text-align:center;gap:8px}
+.boot b{font:700 34px 'Inter Tight',sans-serif}
+.off{height:100%;background:#05080b}
+.msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#24507e;color:#fff;padding:6px 12px;border-radius:6px;font-size:13.5px;white-space:nowrap;z-index:2}
+.note{padding:4px 10px;color:var(--s-mut);font-size:13px}
+/* bench */
+.bench,.th,.tut{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.bench h2,.tut h2,.th h2{font:600 22px/1.15 'Inter Tight',sans-serif;margin:0 0 6px;letter-spacing:-.01em}
+.bench>p{margin:0 0 10px;color:var(--mut);font-size:15px}
+.bfig{position:relative;height:400px;border-radius:12px;overflow:hidden;background:#cfd6dc}
+.bfig svg{position:absolute;inset:0;width:100%;height:100%}
+.bfig text{font:600 13px Inter,sans-serif;fill:#1c232a}
+[data-b],[data-bt],[data-bc]{cursor:pointer}
+.bmsg{margin:10px 0 8px;font-size:15px;min-height:1.5em}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.pri{background:var(--accbg);border-color:var(--accbg);color:#fff}
+/* tutorial */
+.tut p{margin:.4em 0}
+.ls{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.ls button{width:100%;text-align:left;display:grid;gap:2px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;min-height:44px}
+.ls button:hover{border-color:var(--acc)}
+.ls b{font-weight:600}
+.ls span{font-size:13.5px;color:var(--mut)}
+.ls em{font-style:normal;font-size:13px;color:var(--ok);font-weight:600}
+.lh{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--mut)}
+.lnk{background:none;border:0;color:var(--acc);cursor:pointer;padding:8px 0;font-weight:600;min-height:44px}
+.pg{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0 12px}
+.pg i{display:block;height:100%;background:var(--accbg)}
+.q{font-size:17px;font-weight:500}
+.ops{display:grid;gap:8px;margin:10px 0}
+.op{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;min-height:44px;font-size:15px}
+.op.on{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.nr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.nr input{font:16px 'JetBrains Mono',monospace;width:9em;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.fb{padding:10px 12px;border-radius:10px;margin:10px 0;font-size:15px}
+.fb.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok);font-weight:600}
+.fb.bad{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.ex{border-left:4px solid var(--accbg);padding:8px 12px;margin:10px 0;background:var(--bg);border-radius:0 10px 10px 0;font-size:15px}
+.warn{font-size:14px;color:var(--red)}
+.th h3{font:600 18px/1.2 'Inter Tight',sans-serif;margin:0 0 6px}
+.th p,.th li{font-size:15.5px}
+.th ul{padding-left:1.2em}
+.f{font-family:'JetBrains Mono',monospace;font-size:14px;background:var(--bg);padding:1px 6px;border-radius:5px;white-space:nowrap}
+.foot{max-width:1400px;margin:0 auto;color:var(--mut);font-size:14px}
+@media(prefers-reduced-motion:reduce){.scr{transition:none}.key:active{transform:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div>
+    <h1>Simulator de analizor pentru calitatea energiei</h1>
+    <p>Analizor trifazat generic, cu funcțiile unui aparat clasa A (IEC 61000-4-30). Montezi clemele și cleștii pe tablou, navighezi din taste și urmezi lecțiile ghidate.</p>
+  </div>
+  <div class="ctl">
+    <label for="scSel">Scenariu de măsurare<select id="scSel"></select></label>
+    <label for="spSel">Viteza timpului<select id="spSel"><option value="1">timp real (1 s = 1 s)</option><option value="60">accelerat (1 s = 1 min)</option></select></label>
+  </div>
+</header>
+<div class="band" style="padding-block:0"><div class="scd" id="scd"></div></div>
+<main class="band lab">
+  <div class="colL">
+    <section class="dev" aria-label="Analizorul">
+      <div class="jacks" id="jacks"></div>
+      <div class="hol"><div class="face">
+      <div class="dtop"><span class="brand">PQA-3</span><span class="mdl">ANALIZOR CALITATEA ENERGIEI · CLASA A</span><span class="led" id="led" title="înregistrare activă"></span></div>
+      <div class="bez"><div class="scr" id="scr"><div class="phb" id="phb"></div><div class="stat" id="stat"></div><div class="body" id="body"></div><div class="inf" id="inf"></div><div class="skl" id="skl"></div></div></div>
+      <div class="fk"><button class="key" data-k="f0">F1</button><button class="key" data-k="f1">F2</button><button class="key" data-k="f2">F3</button><button class="key" data-k="f3">F4</button><button class="key" data-k="f4">F5</button></div>
+      <div class="pad">
+        <div class="kc"><button class="key" data-k="scope">OSCILO&shy;SCOP</button><button class="key" data-k="menu">MENIU</button><button class="key" data-k="mon">MONITOR</button></div>
+        <div class="dp"><span></span><button class="key" data-k="up" aria-label="Sus">▲</button><span></span><button class="key" data-k="left" aria-label="Stânga">◀</button><button class="key okk" data-k="ok">OK</button><button class="key" data-k="right" aria-label="Dreapta">▶</button><span></span><button class="key" data-k="down" aria-label="Jos">▼</button><span></span></div>
+        <div class="kc"><button class="key" data-k="set">CONFIG</button><button class="key" data-k="memk">MEMORIE</button><button class="key" data-k="save">SALVEAZĂ ECRAN</button></div>
+      </div>
+      <div class="kb"><button class="key pwr" data-k="pwr" aria-label="Pornire / oprire">⏻</button><button class="key" data-k="esc">ÎNAPOI</button><button class="key hold" data-k="hold" id="kHold">HOLD</button><button class="key lit" data-k="lit" aria-label="Lumină ecran">☼</button></div>
+      </div></div>
+      <p class="hint">Tastatura calculatorului: săgeți, Enter = OK, Esc = ÎNAPOI, 1–5 = F1–F5, M = MENIU, H = HOLD.</p>
+    </section>
+  </div>
+  <div class="colR">
+    <aside class="tut" id="tut" aria-live="polite"></aside>
+    <section class="bench" aria-label="Banc de lucru">
+      <h2>Banc de lucru: tabloul și conexiunile</h2>
+      <p>Atinge o clemă sau un clește de lângă intrările analizorului, apoi borna (pentru tensiune) sau cablul (pentru curent) unde vrei să-l prinzi. Săgeata cleștelui trebuie să arate spre sarcină.</p>
+      <div class="bfig" id="bfig"></div>
+      <div class="bmsg" id="bmsg"></div>
+      <div class="btns"><button class="btn" data-ba="flip" id="bFlip">Întoarce cleștele</button><button class="btn" data-ba="off" id="bOff">Deconectează selecția</button><button class="btn" data-ba="all">Demontează tot</button><button class="btn" data-ba="fix">Montaj corect</button></div>
+    </section>
+    <section class="th" id="th"></section>
+  </div>
+</main>
+<footer class="band foot">
+  <p>Proiect original, inspirat de funcțiile analizoarelor portabile clasa A (de exemplu seria Fluke 43x), pentru învățare. Nu este afiliat niciunui producător. Toate valorile provin dintr-un model de calcul: forme de undă sintetizate din armonici, puteri calculate armonică cu armonică, componente simetrice, evenimente și flicker modelate, plus o săptămână de înregistrare simulată pentru raportul EN 50160.</p>
+</footer>
+<script>
+{
+const $=s=>document.querySelector(s);
+const R=Math.PI/180;
+const pol=(m,a)=>[m*Math.cos(a*R),m*Math.sin(a*R)];
+const cadd=(a,b)=>[a[0]+b[0],a[1]+b[1]],csub=(a,b)=>[a[0]-b[0],a[1]-b[1]],cmul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]],cabs=a=>Math.hypot(a[0],a[1]),carg=a=>Math.atan2(a[1],a[0])/R,csc=(a,k)=>[a[0]*k,a[1]*k];
+const nang=a=>((a+180)%360+360)%360-180;
+const gs=()=>(Math.random()+Math.random()+Math.random()-1.5)*2;
+const fmt=(x,d=1)=>{if(x==null||!isFinite(x))return '—';if(Math.abs(x)<.5*10**-d)x=0;return x.toFixed(d).replace('.',',').replace('-','−')};
+const nice=x=>{if(!(x>0))return 1;const e=10**Math.floor(Math.log10(x)),m=x/e;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e};
+const niceF=x=>{if(!(x>0))return 1;const e=10**Math.floor(Math.log10(x)),m=x/e;return[1,1.5,2,2.5,3,4,5,6,8,10].find(s=>m<=s+1e-9)*e};
+const clk=t=>{t=Math.floor(t+28800);t=((t%86400)+86400)%86400;return[t/3600|0,(t/60|0)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':')};
+const svgw=(W,H,s)=>`<svg class="sv" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${s}</svg>`;
+const CC=k=>k<3?`var(--c${k+1})`:'var(--cn)';
+const BASE=[0,-120,120];
+const P6={5:180,7:180,11:0,13:0,17:180,19:180,23:0,25:0};
+const LIM={2:2,3:5,4:1,5:6,6:.5,7:5,8:.5,9:1.5,10:.5,11:3.5,12:.5,13:3,14:.5,15:.5,16:.5,17:2,18:.5,19:1.5,20:.5,21:.5,22:.5,23:1.5,24:.5,25:1.5};
+
+/* ---------- scenarios ---------- */
+const SC=[
+{id:'ref',s:'Referință',n:'Sarcină liniară echilibrată (referință)',d:'Clădire de birouri cu iluminat LED și climatizare: tensiune aproape sinusoidală, sarcină echilibrată, cos φ ≈ 0,95.',V:[231.2,230.6,231.8],vh:{3:.6,5:1.4,7:.8,11:.4,13:.3},I:[82,80,81],phi:[18,19,18],ih:{3:2,5:3,7:1.5,11:.6},f:50,pst:[.25,.27,.24]},
+{id:'vfd',s:'VFD 6 pulsuri',n:'Convertizoare de frecvență (VFD, 6 pulsuri)',d:'Hală cu pompe și ventilatoare acționate prin convertizoare fără bobină de linie: curent puternic distorsionat, armonici h = 6k ± 1.',V:[228.9,229.3,228.6],vh:{3:.5,5:4.6,7:3.1,11:1.6,13:1.2,17:.6,19:.5,23:.3,25:.3},I:[142,139,144],phi:[8,8,9],ih:{3:1.5,5:38,7:19,11:8.5,13:5.6,17:3.2,19:2.4,23:1.6,25:1.3},f:49.99,pst:[.35,.36,.34]},
+{id:'res',s:'Rezonanță',n:'Rezonanță cu bateria de condensatoare',d:'Baterie de 500 kvar fără bobine de dezacord: împreună cu rețeaua (Ssc ≈ 25 MVA) formează un circuit rezonant paralel aproape de armonica 7.',V:[232.4,232,232.9],vh:{3:.6,5:3,7:7.2,11:1.5,13:1,17:.4},I:[96,95,97],phi:[-6,-5,-6],ih:{5:9,7:24,11:4,13:2.5},f:50.01,pst:[.3,.3,.31]},
+{id:'mot',s:'Pornire motor',n:'Pornire motor asincron (gol de tensiune)',d:'Compresor de 90 kW pornit direct (DOL): curentul de pornire de circa 6·In produce un gol de tensiune pe toate fazele. Pornește automat la circa un minut; poți porni și manual din ecranul Goluri și supratensiuni (F1).',V:[230.4,230.1,230.8],vh:{5:1.8,7:1.1,11:.5,13:.4},I:[70,69,71],phi:[32,32,33],ih:{5:4,7:2.5,11:1},f:50,pst:[.4,.41,.4],auto:'mot'},
+{id:'unb',s:'Dezechilibru',n:'Sarcini monofazate dezechilibrate',d:'Birouri și ateliere cu multe sarcini monofazate electronice repartizate inegal: curenți diferiți pe faze și armonici triplen care se adună în neutru.',V:[234.6,225.4,229],va:[0,-123.5,118.5],vh:{3:3.2,5:3.6,7:1.8,9:1,11:.8,13:.5},I:[118,64,37],phi:[12,15,10],ih:{3:62,5:38,7:18,9:10,11:6,13:4,15:2},pulse:1,f:50,pst:[.32,.3,.31]},
+{id:'pf',s:'cos φ scăzut',n:'Factor de putere scăzut (motoare subîncărcate)',d:'Motoare asincrone care lucrează mult sub sarcina nominală, fără compensare: putere reactivă mare, cos φ ≈ 0,68.',V:[227.5,227.9,227.2],vh:{5:1.6,7:1,11:.4},I:[105,103,106],phi:[47,47,48],ih:{5:4,7:2.5,11:.8},f:50,pst:[.3,.3,.3]},
+{id:'flk',s:'Flicker',n:'Sarcină fluctuantă (sudură în puncte), flicker',d:'Mașini de sudură în puncte conectate între L1 și L2: curenți în impulsuri, fluctuații rapide de tensiune și flicker peste limită.',V:[229.6,229.1,230.7],vh:{3:.8,5:2,7:1.2,11:.5},I:[88,92,40],phi:[40,42,20],ih:{3:4,5:6,7:3},f:50,pst:[1.45,1.62,.55],flk:1},
+{id:'wir',s:'Montaj greșit',n:'Exercițiu: analizor montat greșit',d:'Aceeași sarcină ca în scenariul de referință, dar un coleg a montat analizorul cu una sau două greșeli. Găsește-le pe ecranul Verificare conexiune și corectează-le pe banc.',rw:1}
+];
+const SCN={};SC.forEach(s=>{if(s.rw)Object.assign(s,{...SC[0],id:s.id,s:s.s,n:s.n,d:s.d,rw:1});SCN[s.id]=s});
+
+/* ---------- wiring ---------- */
+const OKW=()=>({v:[0,1,2,3],g:4,c:[0,1,2,3].map(k=>({on:k,r:0}))});
+const EMW=()=>({v:[null,null,null,null],g:null,c:[0,1,2,3].map(()=>({on:null,r:0}))});
+const ERR=[w=>{w.c[1].r=1},w=>{w.c[0].r=1},w=>{w.v[1]=2;w.v[2]=1},w=>{w.c[0].on=1;w.c[1].on=0},w=>{w.c[2].r=1;w.v[1]=2;w.v[2]=1},w=>{w.c[0].on=1;w.c[1].on=2;w.c[2].on=0},w=>{w.c[0].r=1;w.c[2].r=1},w=>{w.c[1].on=2;w.c[2].on=1;w.c[0].r=1}];
+let W=OKW();
+
+/* ---------- state ---------- */
+let sc=SCN.vfd,simT=0,speed=1,load=1,tickN=0,nextAuto=60,M=null,hold=false,pwr=true,boot=0;
+let EV=[],EFF=[],evSel=-1,LOG=[],E={on:1,t:0,p:0,q:0,s:0},WK=null,FL=null,MEM=[],memSel=0,BS=null,bmsg='';
+const CFG={cl:0,li:1,br:2};
+const ui={pg:0,scr:'scope',mi:0,sc:'VI',sn:0,cur:-1,hq:'V',hp:0,ht:0,hl:1,hs:5,pw:3,evm:0,tp:0,tc:-1,si:0,rc:false,msg:'',msgT:0};
+
+/* ---------- signal model ---------- */
+const hb=h=>sc.pulse?0:(P6[h]!=null?P6[h]:(h*40)%360);
+function vim(e,x){const vm=[1,1,1],im=[1,1,1];if(x<0)return{vm,im};
+ if(e.k==='mot'){for(let k=0;k<3;k++){if(x<e.d){vm[k]=e.r/100*(1+.004*k);im[k]=6.2}else if(x<e.d+3.5){const f=(x-e.d)/3.5;vm[k]=.92+.08*f;im[k]=1+4.5*(1-f)**2}}}
+ else if(e.k==='int'){if(x<e.d)for(let k=0;k<3;k++){vm[k]=e.r/100;im[k]=0}}
+ else if(e.k==='swl'){if(x<e.d){vm[e.p]=e.r/100;im[e.p]=e.r/100}}
+ return{vm,im}}
+function mult(t){const vm=[1,1,1],im=[1,1,1];EFF=EFF.filter(e=>t-e.t0<20);for(const e of EFF){const r=vim(e,t-e.t0);for(let k=0;k<3;k++){vm[k]*=r.vm[k];im[k]*=r.im[k]}}return{vm,im}}
+function wave(ph,n,cyc){const o=new Array(n),hs=Object.keys(ph).map(Number);for(let j=0;j<n;j++){const th=2*Math.PI*cyc*j/(n-1||1);let s=0;for(const h of hs){const c=ph[h];s+=c[0]*Math.cos(h*th)-c[1]*Math.sin(h*th)}o[j]=s*Math.SQRT2}return o}
+function rmsH(ph,from=1){let s=0;for(const h in ph)if(+h>=from){const m=cabs(ph[h]);s+=m*m}return Math.sqrt(s)}
+function chan(v,i){
+ const U=rmsH(v),I=rmsH(i),U1=v[1]?cabs(v[1]):0,I1=i[1]?cabs(i[1]):0;let P=0,Q=0,P1=0,Q1=0;
+ for(const h in v){if(!i[h])continue;const a=(carg(v[h])-carg(i[h]))*R,pp=cabs(v[h])*cabs(i[h]);P+=pp*Math.cos(a);Q+=pp*Math.sin(a);if(+h===1){P1=pp*Math.cos(a);Q1=pp*Math.sin(a)}}
+ const S=U*I,D=Math.sqrt(Math.max(0,S*S-P*P-Q*Q)),phi=(I1>1e-3&&U1>1)?nang(carg(v[1])-carg(i[1])):0;
+ const wv=wave(v,160,1),wi=wave(i,160,1),upk=Math.max(...wv.map(Math.abs)),ipk=Math.max(...wi.map(Math.abs));
+ let kn=0,kd=0;for(const h in i){const m=cabs(i[h])**2;kn+=h*h*m;kd+=m}
+ return{v,i,U,I,U1,I1,P,Q,S,D,P1,Q1,Ph:P-P1,PF:S>1e-3?P/S:0,DPF:Math.cos(phi*R),phi,thdU:U1>1?100*rmsH(v,2)/U1:0,thdI:I1>1e-3?100*rmsH(i,2)/I1:0,upk,ipk,cfU:U>1?upk/U:0,cfI:I>1e-3?ipk/I:0,K:kd?kn/kd:1}}
+const A1=pol(1,120),A2=pol(1,240);
+function measure(t,nz=1){
+ const mm=nz?mult(t):{vm:[1,1,1],im:[1,1,1]},ld=nz?load:1,TV=[],TI=[];
+ for(let k=0;k<3;k++){const b=BASE[k];let wv=mm.vm[k],wi=mm.im[k]*ld;
+  if(nz&&sc.flk&&k<2){const f=Math.random()<.45?1.75:.72;wi*=f;wv*=1-.012*(f-1)}
+  const V1=sc.V[k]*wv*(1-.01*(ld-1))*(1+(nz?.0012*gs():0)),I1=sc.I[k]*wi*(1+(nz?.01*gs():0)),phi=sc.phi[k];
+  const v={1:pol(V1,sc.va?sc.va[k]:b)},i={1:pol(I1,b-phi)};
+  for(const h in sc.vh){const n=+h;v[n]=pol(sc.vh[h]/100*V1*(1+(nz?.03*gs():0)),hb(n)-n*sc.phi[0]-100+n*b)}
+  for(const h in sc.ih){const n=+h;i[n]=pol(sc.ih[h]/100*I1*(1+(nz?.03*gs():0)),hb(n)+n*(b-phi))}
+  TV.push(v);TI.push(i)}
+ const IN={};for(const o of TI)for(const h in o)IN[h]=IN[h]?cadd(IN[h],o[h]):o[h].slice();
+ const vch=k=>{const a=W.v[k],n=W.v[3];if(a==null)return{1:[0,0]};const p=a<3?TV[a]:null,q=n!=null&&n<3?TV[n]:null,o={};
+  for(const h of new Set([...Object.keys(p||{}),...Object.keys(q||{})]))o[h]=csub(p&&p[h]?p[h]:[0,0],q&&q[h]?q[h]:[0,0]);if(!o[1])o[1]=[0,0];return o};
+ const ich=k=>{const c=W.c[k];if(c.on==null||c.on===4)return{1:[0,0]};const s=c.on<3?TI[c.on]:IN,g=c.r?-1:1,o={};for(const h in s)o[h]=csc(s[h],g);return o};
+ const ph=[0,1,2].map(k=>chan(vch(k),ich(k)));
+ const iN=ich(3),N={i:iN,I:rmsH(iN),I1:cabs(iN[1]||[0,0])};N.ipk=Math.max(...wave(iN,160,1).map(Math.abs));N.cfI=N.I>1e-3?N.ipk/N.I:0;
+ const LL=[[0,1],[1,2],[2,0]].map(([a,b])=>{const d={};for(const h of new Set([...Object.keys(ph[a].v),...Object.keys(ph[b].v)]))d[h]=csub(ph[a].v[h]||[0,0],ph[b].v[h]||[0,0]);return rmsH(d)});
+ const sum=f=>ph.reduce((s,p)=>s+p[f],0),tot={P:sum('P'),Q:sum('Q'),S:sum('S'),P1:sum('P1'),Q1:sum('Q1'),Ph:sum('Ph')};
+ tot.D=Math.sqrt(Math.max(0,tot.S**2-tot.P**2-tot.Q**2));tot.PF=tot.S>1e-3?tot.P/tot.S:0;const s1=Math.hypot(tot.P1,tot.Q1);tot.DPF=s1>1e-3?tot.P1/s1:0;
+ const sq=a=>{const[x,y,z]=a;return[csc(cadd(cadd(x,y),z),1/3),csc(cadd(cadd(x,cmul(A1,y)),cmul(A2,z)),1/3),csc(cadd(cadd(x,cmul(A2,y)),cmul(A1,z)),1/3)].map(cabs)};
+ const sv=sq(ph.map(p=>p.v[1])),si=sq(ph.map(p=>p.i[1]||[0,0]));
+ return{ph,N,LL,tot,sv,si,u2:sv[1]>1?100*sv[2]/sv[1]:0,u0:sv[1]>1?100*sv[0]/sv[1]:0,i2:si[1]>.1?100*si[2]/si[1]:0,i0:si[1]>.1?100*si[0]/si[1]:0,f:sc.f+(nz?.008*gs():0),t}}
+
+/* ---------- events, flicker, log ---------- */
+function addEvent(k){let e;
+ if(k==='mot'){const r=74+gs()*.8,d=.7+gs()*.03;e={k,t0:simT,r,d};EV.push({t:simT,ty:'Gol',ph:'L1 L2 L3',v:r,d,k,e})}
+ if(k==='int'){const d=1.4+Math.random()*.4;e={k,t0:simT,r:.3,d};EV.push({t:simT,ty:'Întrerupere',ph:'L1 L2 L3',v:.3,d,k,e})}
+ if(k==='swl'){const p=Math.floor(Math.random()*3),r=114+Math.random()*6,d=.12+Math.random()*.2;e={k,t0:simT,r,d,p};EV.push({t:simT,ty:'Supratensiune',ph:'L'+(p+1),v:r,d,k,e})}
+ EFF.push(e);evSel=EV.length-1}
+function flInit(){FL={p10:sc.pst.slice(),p1:sc.pst.slice(),h:sc.pst.map(p=>Array.from({length:12},()=>Math.max(.1,p*(1+.12*gs())))),pin:[[],[],[]],blk:Math.floor(simT/600)};for(let j=0;j<90;j++)flUpd(1)}
+function flUpd(pre){for(let k=0;k<3;k++){const p=Math.max(.08,sc.pst[k]*(1+.14*gs()));FL.p1[k]=p;FL.p10[k]=FL.p10[k]*.92+p*.08;
+  const pin=sc.flk&&k<2?(Math.random()<.4?p*p*(1.4+Math.random()):p*p*.3*Math.random()):p*p*(.5+.5*Math.random());FL.pin[k].push(pin);if(FL.pin[k].length>90)FL.pin[k].shift()}
+ if(pre)return;const b=Math.floor(simT/600);if(b>FL.blk){FL.blk=b;FL.h.forEach((a,k)=>{a.push(FL.p10[k]);a.shift()})}}
+const plt=k=>Math.cbrt(FL.h[k].reduce((s,p)=>s+p**3,0)/12);
+function logRec(m){LOG.push({t:m.t,U:m.ph.map(p=>p.U),I:m.ph.map(p=>p.I),tu:m.ph.map(p=>p.thdU),ti:m.ph.map(p=>p.thdI),P:m.tot.P/1000,PF:m.tot.PF,f:m.f,u2:m.u2});if(LOG.length>600)LOG.shift()}
+const TP=[{n:'U rms',u:'V',f:r=>r.U,ph:1,d:1},{n:'I rms',u:'A',f:r=>r.I,ph:1,d:1},{n:'THD U',u:'%',f:r=>r.tu,ph:1,d:2},{n:'THD I',u:'%',f:r=>r.ti,ph:1,d:1},{n:'P total',u:'kW',f:r=>[r.P],d:2},{n:'PF total',u:'',f:r=>[r.PF],d:3},{n:'Frecvență',u:'Hz',f:r=>[r.f],d:3},{n:'Dezechilibru u2',u:'%',f:r=>[r.u2],d:2}];
+
+/* ---------- EN 50160 week ---------- */
+function week(seed){
+ let s=seed;const r=()=>(s=s*16807%2147483647)/2147483647,gn=()=>(r()+r()+r()-1.5)*2;
+ const b=measure(0,0),n=1008,Lf=i=>{const d=Math.floor(i/144),h=(i%144)/6,wd=d<5;return wd&&h>=7&&h<16?1:wd&&h>=6&&h<19?.6:.3};
+ const U=[[],[],[]],TH=[[],[],[]],HV={},F=[],U2=[],PS=[[],[],[]];
+ const ords=[...new Set(b.ph.flatMap(p=>Object.keys(p.v).map(Number)))].filter(h=>h>1&&LIM[h]);ords.forEach(h=>HV[h]=[]);
+ for(let i=0;i<n;i++){const L=Lf(i),sl=.35+.65*L;
+  for(let k=0;k<3;k++){const p=b.ph[k];U[k].push(p.U<20?0:232.6-(232.6-p.U)*L+1.1*gn()+1.4*Math.sin(2*Math.PI*i/144+1));TH[k].push(p.thdU*sl*(1+.08*gn()));
+   PS[k].push(sc.flk?(L===1?sc.pst[k]*(1+.12*gn()):.28+.04*gn()):sc.pst[k]*(.7+.3*L)*(1+.1*gn()))}
+  ords.forEach(h=>HV[h].push(Math.max(...b.ph.map(p=>p.v[h]&&p.U1>1?cabs(p.v[h])/p.U1*100:0))*sl*(1+.08*gn())));
+  F.push(50+.022*gn());U2.push(b.u2*(.3+.7*L)*(1+.08*gn()))}
+ const p95=a=>[...a].sort((x,y)=>x-y)[Math.ceil(.95*a.length)-1],pct=(a,f)=>100*a.filter(f).length/a.length;
+ const rows=[];
+ const fin=pct(F,x=>x>=49.5&&x<=50.5),fall=F.every(x=>x>=47&&x<=52);
+ rows.push({n:'Frecvență',c:'50 Hz ± 1 % în 99,5 % din timp; +4 / −6 % în 100 %',v:`${fmt(Math.min(...F),2)}…${fmt(Math.max(...F),2)} Hz`,p:fin,ok:fin>=99.5&&fall});
+ U.forEach((a,k)=>{const pi=pct(a,x=>x>=207&&x<=253),all=a.every(x=>x>=195.5&&x<=253);rows.push({n:`Tensiune L${k+1}`,c:'Un ± 10 % (207–253 V) în 95 %; toate în +10 / −15 %',v:`${fmt(Math.min(...a),1)}…${fmt(Math.max(...a),1)} V`,p:pi,ok:pi>=95&&all})});
+ const tw=TH.map(p95),tk=tw.indexOf(Math.max(...tw));rows.push({n:'THD tensiune',c:'≤ 8 % în 95 % din timp',v:`${fmt(tw[tk],2)} % (L${tk+1}, 95 %)`,p:Math.min(...TH.map(a=>pct(a,x=>x<=8))),ok:Math.max(...tw)<=8});
+ let wh=null,wr=-1;ords.forEach(h=>{const q=p95(HV[h])/LIM[h];if(q>wr){wr=q;wh=h}});
+ if(wh)rows.push({n:'Armonici individuale',c:'tabelul EN 50160 (h3 5 %, h5 6 %, h7 5 %…), în 95 %',v:`cea mai solicitată: h${wh} = ${fmt(p95(HV[wh]),2)} % (limită ${fmt(LIM[wh],1)} %)`,p:Math.min(...ords.map(h=>pct(HV[h],x=>x<=LIM[h]))),ok:wr<=1});
+ rows.push({n:'Dezechilibru u2',c:'≤ 2 % în 95 % din timp',v:`${fmt(p95(U2),2)} % (95 %)`,p:pct(U2,x=>x<=2),ok:p95(U2)<=2});
+ const PL=PS.map(a=>Array.from({length:84},(_,j)=>Math.cbrt(a.slice(j*12,j*12+12).reduce((s,p)=>s+p**3,0)/12))),pw=PL.map(p95),pk=pw.indexOf(Math.max(...pw));
+ rows.push({n:'Flicker Plt',c:'Plt ≤ 1 în 95 % din timp',v:`${fmt(pw[pk],2)} (L${pk+1}, 95 %)`,p:Math.min(...PL.map(a=>pct(a,x=>x<=1))),ok:Math.max(...pw)<=1});
+ return{seed,rows}}
+
+/* ---------- diagnostics ---------- */
+function diag(m){const c=[];
+ c.push({ok:W.g===4,t:'Împământare ⏚',m:W.g===4?'conectată la bara PE':W.g==null?'neconectată: se montează prima, pe bara PE':'pe altă bară: trebuie pe PE'});
+ c.push({ok:W.v[3]===3,t:'Referința N',m:W.v[3]===3?'clema N pe bara N':W.v[3]==null?'clema N neconectată: tensiunile nu au referință':'clema N nu este pe bara N'});
+ const up=m.ph.map(p=>p.U>100);
+ if(up.every(x=>x)){const a2=nang(carg(m.ph[1].v[1])-carg(m.ph[0].v[1])),a3=nang(carg(m.ph[2].v[1])-carg(m.ph[0].v[1])),ok=a2<-100&&a2>-140&&a3>100&&a3<140;
+  c.push({ok,t:'Succesiunea tensiunilor',m:ok?'directă: L1 → L2 → L3':'inversă sau incorectă: verifică pe ce borne sunt clemele U1, U2, U3'})}
+ else c.push({ok:false,t:'Tensiuni',m:'fără tensiune pe '+m.ph.map((p,k)=>p.U>100?'':'U'+(k+1)).filter(Boolean).join(', ')+': clemă neconectată sau pe N/PE'});
+ m.ph.forEach((p,k)=>{if(!up[k])return;if(p.I<.5){c.push({ok:false,t:`Faza ${k+1}: curent`,m:`nu se măsoară curent: cleștele A${k+1} nu este pe un conductor de fază`});return}
+  const ok=p.P>0&&Math.abs(p.phi)<75;c.push({ok,t:`Faza ${k+1}: P și unghi U–I`,m:ok?`P = ${fmt(p.P/1000,1)} kW, φ = ${fmt(p.phi,0)}°`:(p.P<0?`P negativă (${fmt(p.P/1000,1)} kW), φ = ${fmt(p.phi,0)}°: clește inversat sau pe altă fază`:`φ = ${fmt(p.phi,0)}° neplauzibil: cleștele A${k+1} este probabil pe altă fază`)})});
+ const an=W.c[3];c.push({ok:an.on===3&&!an.r,t:'Cleștele de neutru AN',m:an.on===3?(an.r?'pe N, dar întors':'pe conductorul N'):an.on==null?'nemontat':'nu este pe conductorul N'});
+ return c}
+const diagOK=()=>M&&diag(M).every(x=>x.ok);
+const wOK=()=>JSON.stringify(W)===JSON.stringify(OKW());
+
+/* ---------- screens ---------- */
+const MENU=[['vah','Tensiune / curent / frecvență'],['scope','Osciloscop'],['phas','Fazori'],['harm','Armonici'],['pow','Putere'],['nrg','Energie'],['unb','Dezechilibru'],['evt','Goluri și supratensiuni'],['flk','Flicker'],['trd','Înregistrare (tendință)'],['mon','Monitor calitate'],['std','Raport EN 50160'],['conn','Verificare conexiune'],['mem','Memorie'],['set','Configurare']];
+const SNAME={menu:'Meniu',...Object.fromEntries(MENU)};
+function chart(W,H,o){const l=o.l||52,r=12,t=12,b=22;let[y0,y1]=o.y;if(y1-y0<1e-9){y0-=1;y1+=1}
+ const X=v=>l+(v-o.x[0])/((o.x[1]-o.x[0])||1)*(W-l-r),Y=v=>t+(1-(v-y0)/(y1-y0))*(H-t-b);let s='';
+ const st=nice((y1-y0)/4),dd=st<.01?3:st<.1?2:st<1?1:0;for(let v=Math.ceil(y0/st-1e-9)*st;v<=y1+1e-9;v+=st)s+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" class="gr"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end" class="tk">${fmt(v,dd)}</text>`;
+ const nx=W<520?3:5;for(let q=0;q<nx;q++){const v=o.x[0]+(o.x[1]-o.x[0])*q/(nx-1);s+=`<text x="${X(v)}" y="${H-5}" text-anchor="${q===0?'start':q===nx-1?'end':'middle'}" class="tk">${o.xl(v)}</text>`}
+ (o.ref||[]).forEach(f=>{if(f.y<y0||f.y>y1)return;s+=`<line x1="${l}" x2="${W-r}" y1="${Y(f.y)}" y2="${Y(f.y)}" stroke="${f.c}" stroke-dasharray="5 4"/><text x="${W-r-4}" y="${Y(f.y)-5}" text-anchor="end" fill="${f.c}" style="fill:${f.c}">${f.l}</text>`});
+ o.ser.forEach(se=>{s+=`<path d="${se.d.map((p,j)=>(j?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${se.c}" stroke-width="1.8"/>`});
+ if(o.cx!=null)s+=`<line x1="${X(o.cx)}" x2="${X(o.cx)}" y1="${t}" y2="${H-b}" stroke="#fff" stroke-dasharray="3 3"/>`;
+ return s}
+
+function sMenu(){return`<div class="mh">Alege o funcție cu săgețile și apasă OK (sau atinge-o).</div><div class="menu">${MENU.map((m,j)=>`<div data-mi="${j}" class="${ui.mi===j?'on':''}">${m[1]}</div>`).join('')}</div>`}
+
+function sScope(W,H){
+ const pans=ui.sc==='VI'?['V','I']:[ui.sc],ph=H/pans.length,l=50,r=10,n=Math.max(160,Math.min(420,Math.round(W)));let s='';
+ const jc=ui.cur>=0?Math.round(ui.cur*(n-1)):-1;
+ pans.forEach((p,pi)=>{const y0=pi*ph,t=y0+22,bt=y0+ph-20,mid=(t+bt)/2,hh=(bt-t)/2;
+  const ser=[0,1,2].map(k=>({k,w:wave(p==='V'?M.ph[k].v:M.ph[k].i,n,2)}));if(p==='I'&&ui.sn)ser.push({k:3,w:wave(M.N.i,n,2)});
+  const mx=niceF(Math.max(1,...ser.flatMap(o=>o.w.map(Math.abs)))*1.04);
+  for(let q=0;q<=8;q++){const x=l+(W-l-r)*q/8;s+=`<line x1="${x}" y1="${t}" x2="${x}" y2="${bt}" class="gr"/>`}
+  [-1,-.5,0,.5,1].forEach(f=>{const y=mid-f*hh;s+=`<line x1="${l}" y1="${y}" x2="${W-r}" y2="${y}" class="${f?'gr':'ax'}"/>`});
+  s+=`<text x="${l-6}" y="${t+4}" text-anchor="end" class="tk">${fmt(mx,0)}</text><text x="${l-6}" y="${bt+4}" text-anchor="end" class="tk">${fmt(-mx,0)}</text><text x="${l-6}" y="${mid+4}" text-anchor="end" class="tk">${p==='V'?'V':'A'}</text>`;
+  ser.forEach(o=>{s+=`<path d="${o.w.map((y,j)=>(j?'L':'M')+(l+(W-l-r)*j/(n-1)).toFixed(1)+','+(mid-y/mx*hh).toFixed(1)).join('')}" fill="none" stroke="${CC(o.k)}" stroke-width="1.8"/>`});
+  const nm=k=>k<3?'L'+(k+1):'N';
+  const lab=jc<0?ser.map((o,j)=>`<tspan dx="${j?14:0}" style="fill:${CC(o.k)}">${nm(o.k)} ${fmt(o.k<3?(p==='V'?M.ph[o.k].U:M.ph[o.k].I):M.N.I,1)}</tspan>`).join(''):ser.map((o,j)=>`<tspan dx="${j?14:0}" style="fill:${CC(o.k)}">${nm(o.k)} ${fmt(o.w[jc],0)}</tspan>`).join('');
+  s+=`<text x="${l}" y="${y0+15}">${jc<0?(p==='V'?'U rms ':'I rms '):`t=${fmt(40*jc/(n-1),1)} ms `}${lab}</text>`});
+ if(jc>=0){const x=l+(W-l-r)*jc/(n-1);s+=`<line x1="${x}" x2="${x}" y1="18" y2="${H-18}" stroke="#fff" stroke-dasharray="3 3"/>`}
+ s+=`<text x="${W-r}" y="${H-4}" text-anchor="end" class="tk">5 ms/div · 2 perioade</text>`;
+ return svgw(W,H,s)}
+
+function sVah(){const P=M.ph;
+ let h=`<div class="big">${P.map((p,k)=>`<div><i style="color:${CC(k)}">L${k+1}</i><p>${fmt(p.U,1)}<small> V</small></p><p>${fmt(p.I,1)}<small> A</small></p></div>`).join('')}<div><i style="color:var(--cn)">N</i><p class="mut">—</p><p>${fmt(M.N.I,1)}<small> A</small></p></div></div>`;
+ const row=(n,a,d,u)=>`<tr><th>${n}</th>${a.map(x=>`<td>${x==null?'—':fmt(x,d)}</td>`).join('')}<td class="u">${u}</td></tr>`;
+ h+=`<table class="tb"><thead><tr><th></th><th>L1</th><th>L2</th><th>L3</th><th>N</th><th></th></tr></thead><tbody>
+ ${row('U între faze (L12, L23, L31)',[...M.LL,null],1,'V')}${row('U vârf',[...P.map(p=>p.upk),null],0,'V')}${row('Factor de vârf U',[...P.map(p=>p.cfU),null],2,'')}
+ ${row('I vârf',[...P.map(p=>p.ipk),M.N.ipk],0,'A')}${row('Factor de vârf I',[...P.map(p=>p.cfI),M.N.cfI],2,'')}${row('THD U',[...P.map(p=>p.thdU),null],1,'%')}${row('THD I',[...P.map(p=>p.thdI),null],1,'%')}
+ </tbody></table><div class="note" style="font-size:15px">Frecvență <b style="font:600 20px 'JetBrains Mono',monospace;color:#fff">${fmt(M.f,3)}</b> Hz</div>`;
+ return h}
+
+function sPhas(W,H){
+ const wide=W>=540,sw=wide?Math.min(H,W*.56):W,sh=wide?H:Math.round(H*.58),cx=sw/2,cy=sh/2,Rr=Math.min(sw,sh)/2-30;
+ const ref=carg(M.ph[0].v[1]),im=Math.max(...M.ph.map(p=>p.I1),1e-6);
+ let s=`<circle cx="${cx}" cy="${cy}" r="${Rr}" class="ci"/><circle cx="${cx}" cy="${cy}" r="${Rr*.62}" class="ci"/><line x1="${cx-Rr}" y1="${cy}" x2="${cx+Rr}" y2="${cy}" class="gr"/><line x1="${cx}" y1="${cy-Rr}" x2="${cx}" y2="${cy+Rr}" class="gr"/>`;
+ for(let a=0;a<360;a+=30){const x=Math.cos(a*R),y=Math.sin(a*R);s+=`<line x1="${cx+x*Rr*.94}" y1="${cy-y*Rr*.94}" x2="${cx+x*Rr}" y2="${cy-y*Rr}" class="ax"/>`}
+ const arrow=(a,L,c,w,lab,dash,lr)=>{if(L<4)return '';const ux=Math.cos(a*R),uy=-Math.sin(a*R),x=cx+L*ux,y=cy+L*uy,hx=x-ux*10,hy=y-uy*10;
+  return`<line x1="${cx}" y1="${cy}" x2="${hx}" y2="${hy}" stroke="${c}" stroke-width="${w}" ${dash?'stroke-dasharray="6 3"':''}/><polygon points="${x},${y} ${hx-uy*5},${hy+ux*5} ${hx+uy*5},${hy-ux*5}" fill="${c}"/><text x="${cx+(L+lr)*ux}" y="${cy+(L+lr)*uy+5}" text-anchor="middle" style="fill:${c}">${lab}</text>`};
+ M.ph.forEach((p,k)=>{if(p.U1>1)s+=arrow(carg(p.v[1])-ref,Rr,CC(k),2.6,'U'+(k+1),0,16);if(p.I1>1e-3){const L=Rr*.62*p.I1/im;s+=arrow(carg(p.i[1])-ref,L,CC(k),1.6,'I'+(k+1),1,L>55?-22:14)}});
+ const tb=`<table class="tb sm"><thead><tr><th></th><th>U1 (V)</th><th>∠U</th><th>I1 (A)</th><th>∠I</th><th>φ</th></tr></thead><tbody>${M.ph.map((p,k)=>`<tr><th style="color:${CC(k)}">L${k+1}</th><td>${fmt(p.U1,1)}</td><td>${fmt(nang(carg(p.v[1])-ref),0)}°</td><td>${fmt(p.I1,1)}</td><td>${fmt(p.I1>1e-3?nang(carg(p.i[1])-ref):0,0)}°</td><td>${fmt(p.phi,0)}°</td></tr>`).join('')}</tbody></table><div class="note">Unghiuri față de U1. Linie plină: tensiuni; linie întreruptă: curenți (scară relativă). φ &gt; 0 inductiv, φ &lt; 0 capacitiv.</div>`;
+ return wide?`<div style="display:flex;height:100%">${svgw(sw,sh,s)}<div class="scrl" style="flex:1;padding-top:8px">${tb}</div></div>`:`${svgw(sw,sh,s)}<div class="scrl" style="height:${H-sh}px">${tb}</div>`}
+
+function hSel(){const isV=ui.hq==='V';if(isV&&ui.hp===3)ui.hp=0;const isN=ui.hp===3,ch=isN?M.N:M.ph[ui.hp];return{isV,isN,ch,ph:isV?ch.v:ch.i,base:isV?ch.U1:ch.I1}}
+function sHarm(W,H){
+ const{isV,isN,ch,ph,base}=hSel(),N=W<560?25:40;if(ui.hs>N)ui.hs=N;
+ const val=h=>{const c=ph[h];if(!c)return 0;const m=cabs(c);return isN?m:(base>1e-6?m/base*100:0)};
+ const unit=isN?'A':'%',col=CC(isN?3:ui.hp),hs=ui.hs,thd=isN?null:(isV?ch.thdU:ch.thdI);
+ const hd=`<div class="hh" style="height:${W<520?46:30}px"><span style="color:${col};font-weight:600">${isV?'U':'I'} ${isN?'N (A)':'L'+(ui.hp+1)+' (% din h1)'}</span>${thd!=null?`<span>THD ${fmt(thd,1)} %</span>`:`<span>I N ${fmt(ch.I,1)} A</span>`}${!isV&&!isN?`<span>K ${fmt(ch.K,1)}</span>`:''}<span style="color:#fff">h${hs}: ${fmt(val(hs),isN?1:2)} ${unit} · ${fmt(ph[hs]?cabs(ph[hs]):0,1)} ${isV?'V':'A'}${isV&&LIM[hs]?` · lim. ${fmt(LIM[hs],1)} %`:''}</span></div>`;
+ const Hs=H-(W<520?46:30);
+ if(ui.ht){const rows=Object.keys(ph).map(Number).filter(h=>h<=50&&val(h)>.01).sort((a,b)=>a-b);
+  return hd+`<div class="scrl" style="height:${Hs}px"><table class="tb"><thead><tr><th>h</th><th>${isN?'A':'% din h1'}</th><th>${isV?'V':'A'} rms</th><th>limită EN</th><th>secvență</th></tr></thead><tbody>${rows.map(h=>`<tr class="${h===hs?'sel':''}"><th>${h}</th><td class="${isV&&LIM[h]&&val(h)>LIM[h]?'bad':''}">${fmt(val(h),2)}</td><td>${fmt(cabs(ph[h]),2)}</td><td>${isV&&LIM[h]?fmt(LIM[h],1)+' %':'—'}</td><td>${h%3===1?'directă':h%3===2?'inversă':'homopolară'}</td></tr>`).join('')}</tbody></table></div>`}
+ const l=46,r=8,t=14,b=24,bw=(W-l-r)/N,hs2=[];for(let h=1;h<=N;h++)hs2.push(h);
+ const mx=niceF(Math.max(isN?1:1,...hs2.filter(h=>isN||h>1).map(val))*1.15),Y=v=>t+(Hs-t-b)*(1-Math.min(v,mx)/mx);let s='';
+ const st=nice(mx/4);for(let v=0;v<=mx+1e-9;v+=st){s+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" class="gr"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end" class="tk">${fmt(v,st<1?1:0)}</text>`}
+ hs2.forEach(h=>{const v=val(h),x=l+bw*(h-1),tr=!isN&&h===1,y=tr?t:Y(v);
+  s+=`<rect x="${x+bw*.18}" y="${y}" width="${Math.max(1,bw*.64)}" height="${Math.max(0,Hs-b-y)}" fill="${col}" opacity="${h===hs?1:.78}" ${h===hs?'stroke="#fff" stroke-width="1.5"':''}/>`;
+  if(tr)s+=`<line x1="${x}" x2="${x+bw}" y1="${t+10}" y2="${t+4}" stroke="var(--s-bg)" stroke-width="3"/><text x="${x+bw+3}" y="${t+10}" class="tk">100 %</text>`;
+  if(isV&&ui.hl&&LIM[h]&&LIM[h]<=mx)s+=`<line x1="${x+2}" x2="${x+bw-2}" y1="${Y(LIM[h])}" y2="${Y(LIM[h])}" stroke="var(--s-bad)" stroke-width="2"/>`;
+  if(bw>=22||(bw>=11&&h%2)||h===1||(bw<11&&h%5===0))s+=`<text x="${x+bw/2}" y="${Hs-7}" text-anchor="middle" class="tk">${h}</text>`;
+  s+=`<rect data-h="${h}" x="${x}" y="${t}" width="${bw}" height="${Hs-b-t}" fill="transparent"/>`});
+  return hd+svgw(W,Hs,s)}
+
+function tetra(W,H,p,ttl){
+ const d=[Math.cos(35*R)*.7,-Math.sin(35*R)*.7],O=[0,0],A=[p.P,0],B=[p.P,-p.Q],C=[p.P+d[0]*p.D,-p.Q+d[1]*p.D],pts=[O,A,B,C];
+ const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),m=36,top=24,bot=26;
+ const k=Math.min((W-2*m)/Math.max(x1-x0,1e-6),(H-top-bot-2*14)/Math.max(y1-y0,1e-6)),ox=m+((W-2*m)-(x1-x0)*k)/2,oy=top+14+((H-top-bot-28)-(y1-y0)*k)/2;
+ const T=q=>[ox+(q[0]-x0)*k,oy+(q[1]-y0)*k],[o,a,b,c]=pts.map(T),mid=(u,v)=>[(u[0]+v[0])/2,(u[1]+v[1])/2];
+ const ln=(u,v,col,w,da)=>`<line x1="${u[0]}" y1="${u[1]}" x2="${v[0]}" y2="${v[1]}" stroke="${col}" stroke-width="${w}" ${da?'stroke-dasharray="5 4"':''}/>`;
+ let s=`<text x="8" y="16" class="tk">Puteri ${ttl}</text>`;
+ s+=ln(o,b,'#6f8396',1.4,1)+ln(o,a,'#5fb0ff',3)+ln(a,b,'#ffd04a',3)+ln(b,c,'#ff6b5e',3)+ln(o,c,'#ffffff',3.2);
+ const mp=mid(o,a),mq=mid(a,b),md=mid(b,c),ms=mid(o,c);
+ s+=`<text x="${mp[0]}" y="${mp[1]+18}" text-anchor="middle" style="fill:#5fb0ff">P ${fmt(p.P,1)} kW</text>`;
+ s+=`<text x="${mq[0]+8}" y="${mq[1]+4}" style="fill:#ffd04a">Q ${fmt(p.Q,1)}</text>`;
+ s+=`<text x="${md[0]+8}" y="${md[1]+14}" style="fill:#ff6b5e">D ${fmt(p.D,1)}</text>`;
+ s+=`<text x="${ms[0]-8}" y="${ms[1]-8}" text-anchor="end" style="fill:#fff">S ${fmt(p.S,1)} kVA</text>`;
+ s+=`<text x="8" y="${H-6}" class="tk">S² = P² + Q² + D²: ${fmt(p.S**2,0)} = ${fmt(p.P**2,0)} + ${fmt(p.Q**2,0)} + ${fmt(p.D**2,0)}</text>`;
+ return svgw(W,H,s)}
+function sPow(W,H){const cols=[...M.ph,M.tot];
+ const row=(n,f,d,u)=>`<tr><th>${n}</th>${cols.map((c,j)=>`<td class="${j===ui.pw?'':'mut'}" style="${j===ui.pw?'color:#fff':''}">${fmt(f(c),d)}</td>`).join('')}<td class="u">${u}</td></tr>`;
+ const tb=`<table class="tb"><thead><tr><th></th><th>L1</th><th>L2</th><th>L3</th><th>Total</th><th></th></tr></thead><tbody>${row('P activă',c=>c.P/1e3,2,'kW')}${row('Q reactivă',c=>c.Q/1e3,2,'kvar')}${row('S aparentă',c=>c.S/1e3,2,'kVA')}${row('D deformantă',c=>c.D/1e3,2,'kvar')}${row('PF = P/S',c=>c.PF,3,'')}${row('cos φ (DPF)',c=>c.DPF,3,'')}${row('P armonici',c=>c.Ph/1e3,3,'kW')}</tbody></table>`;
+ const c=cols[ui.pw],p={P:c.P/1e3,Q:c.Q/1e3,D:c.D/1e3,S:c.S/1e3},ttl=['L1','L2','L3','total'][ui.pw];
+ if(W>=700){const tw=Math.round(W*.52);return`<div style="display:flex;height:100%"><div style="width:${tw}px;padding-top:6px">${tb}<div class="note">◀ ▶ alege faza desenată</div></div>${tetra(W-tw,H,p,ttl)}</div>`}
+ return ui.pg?tetra(W,H,p,ttl):`${tb}<div class="note">F5 arată paralelipipedul puterilor; ◀ ▶ alege faza.</div>`}
+
+function sNrg(){const h=E.t/3600,cf=E.s>0?E.p/E.s:0,cm=Math.hypot(E.p,E.q)>0?E.p/Math.hypot(E.p,E.q):0;
+ const d=Math.floor(E.t),tm=`${String(d/3600|0).padStart(2,'0')}:${String((d/60|0)%60).padStart(2,'0')}:${String(d%60).padStart(2,'0')}`;
+ return`<div class="note">${E.on?'<span class="ok">● Contorizare activă</span>':'<span class="bad">■ Contorizare oprită</span>'} · durată ${tm}</div><div class="tiles">
+ <div><span>Energie activă</span><p>${fmt(E.p/1000,2)} <small>kWh</small></p></div><div><span>Energie reactivă</span><p>${fmt(E.q/1000,2)} <small>kvarh</small></p></div><div><span>Energie aparentă</span><p>${fmt(E.s/1000,2)} <small>kVAh</small></p></div>
+ <div><span>Putere activă medie</span><p>${fmt(h>0?E.p/1000/h:0,1)} <small>kW</small></p></div><div><span>PF mediu (Ep/Es)</span><p>${fmt(cf,3)}</p></div><div><span>cos φ mediu (Ep, Eq)</span><p>${fmt(cm,3)}</p></div></div>
+ <div class="note">Putere instantanee: P ${fmt(M.tot.P/1e3,1)} kW · Q ${fmt(M.tot.Q/1e3,1)} kvar · S ${fmt(M.tot.S/1e3,1)} kVA. Contorul a pornit cu 2 h deja înregistrate.</div>`}
+
+function sUnb(){const ap=M.ph.map(p=>p.U1),av=(ap[0]+ap[1]+ap[2])/3,dev=av>1?100*Math.max(...ap.map(x=>Math.abs(x-av)))/av:0;
+ const mt=(n,v,lim,sc2)=>{const w=Math.min(v/sc2,1)*100;return`<div class="mr"><span>${n}</span><div class="bar"><i class="${v>lim?'x':''}" style="width:${w}%"></i><b style="left:${lim/sc2*100}%"></b></div><span class="${v>lim?'bad':'ok'}">${fmt(v,2)} %</span></div>`};
+ return`<table class="tb"><thead><tr><th>Componente simetrice (fundamentală)</th><th>Tensiune</th><th>Curent</th></tr></thead><tbody>
+ <tr><th>Secvență directă</th><td>${fmt(M.sv[1],1)} V</td><td>${fmt(M.si[1],1)} A</td></tr><tr><th>Secvență inversă</th><td>${fmt(M.sv[2],2)} V</td><td>${fmt(M.si[2],1)} A</td></tr>
+ <tr><th>Secvență homopolară</th><td>${fmt(M.sv[0],2)} V</td><td>${fmt(M.si[0],1)} A</td></tr><tr><th>Factor de dezechilibru invers u2 / i2</th><td>${fmt(M.u2,2)} %</td><td>${fmt(M.i2,1)} %</td></tr>
+ <tr><th>Factor homopolar u0 / i0</th><td>${fmt(M.u0,2)} %</td><td>${fmt(M.i0,1)} %</td></tr></tbody></table>
+ <div style="padding-top:8px">${mt('u2 (limită EN 50160: 2 %)',M.u2,2,4)}${mt('Abatere max. față de medie (aprox.)',dev,2,4)}</div>
+ <div class="note">Linia albă = limita de 2 %. Aproximarea „abatere maximă față de medie” (folosită în standardele de motoare) ignoră unghiurile; u2 exact cere componentele simetrice.</div>`}
+
+const DR=[[90,80,'90 > u ≥ 80'],[80,70,'80 > u ≥ 70'],[70,40,'70 > u ≥ 40'],[40,5,'40 > u ≥ 5'],[5,-1,'u < 5 (întrerupere)']],DC=[[.01,.2,'10–200 ms'],[.2,.5,'0,2–0,5 s'],[.5,1,'0,5–1 s'],[1,5,'1–5 s'],[5,60,'5–60 s']],SR=[[1e3,120,'u ≥ 120'],[120,110,'120 > u > 110']],SCL=[[.01,.5,'10–500 ms'],[.5,5,'0,5–5 s'],[5,60,'5–60 s']];
+function sEvt(W,H){
+ if(ui.evm){const dips=EV.filter(e=>e.ty!=='Supratensiune'),sw=EV.filter(e=>e.ty==='Supratensiune');
+  const cell=n=>`<td class="${n?'bad':'mut'}" style="${n?'font-weight:600':''}">${n}</td>`;
+  return`<div class="scrl"><div class="note">Clasificarea evenimentelor înregistrate, după EN 50160 (u = tensiunea reziduală sau maximă, % din Uref).</div><table class="tb"><thead><tr><th>Goluri / întreruperi</th>${DC.map(c=>`<th>${c[2]}</th>`).join('')}</tr></thead><tbody>${DR.map(r=>`<tr><th>${r[2]}</th>${DC.map(c=>cell(dips.filter(e=>e.v<r[0]&&e.v>=r[1]&&e.d>=c[0]&&e.d<c[1]).length)).join('')}</tr>`).join('')}</tbody></table>
+  <table class="tb" style="margin-top:10px"><thead><tr><th>Supratensiuni temporare</th>${SCL.map(c=>`<th>${c[2]}</th>`).join('')}</tr></thead><tbody>${SR.map(r=>`<tr><th>${r[2]}</th>${SCL.map(c=>cell(sw.filter(e=>e.v<r[0]&&e.v>=r[1]&&e.d>=c[0]&&e.d<c[1]).length)).join('')}</tr>`).join('')}</tbody></table></div>`}
+ if(!EV.length)return`<div class="boot" style="padding:20px"><b style="font-size:20px">Niciun eveniment înregistrat</b><span class="mut">Prag gol 90 %, întrerupere 5 %, supratensiune 110 % din Uref = 230 V.<br>F1 pornește motorul, F2 provoacă o întrerupere, F3 o supratensiune.</span></div>`;
+ const lh=Math.min(150,30+EV.length*25);const rows=EV.map((e,j)=>({e,j})).reverse();
+ let h=`<div class="scrl" style="height:${lh}px"><table class="tb"><thead><tr><th>#</th><th>Ora</th><th>Tip</th><th>Faze</th><th>U (%)</th><th>Durată</th></tr></thead><tbody>${rows.map(({e,j})=>`<tr data-ev="${j}" class="${j===evSel?'sel':''}" style="cursor:pointer"><th>${j+1}</th><td>${clk(e.t)}</td><td class="${e.ty==='Supratensiune'?'':'bad'}">${e.ty}</td><td>${e.ph}</td><td>${fmt(e.v,1)}</td><td>${fmt(e.d,2)} s</td></tr>`).join('')}</tbody></table></div>`;
+ const ev=EV[evSel];if(ev){const e=ev.e,end=e.d+(e.k==='mot'?4:1),ser=[0,1,2].map(k=>{const d=[];for(let x=-.2;x<=end;x+=.01)d.push([x*1000,100*vim(e,x).vm[k]*sc.V[k]/230]);return{c:CC(k),d}});
+  const ys=ser.flatMap(s=>s.d.map(p=>p[1])),ref=[{y:90,c:'#ffa59e',l:'prag gol 90 %'}];if(e.k==='swl')ref.push({y:110,c:'#ffa59e',l:'prag 110 %'});if(e.k==='int')ref.push({y:5,c:'#ffa59e',l:'5 %'});
+  h+=`<div class="note">Eveniment #${evSel+1}: Urms(½) în % din 230 V (▲▼ alege evenimentul)</div>`+svgw(W,H-lh-26,chart(W,H-lh-26,{x:[-200,end*1000],y:[Math.max(0,Math.min(...ys)-5),Math.max(...ys,100)+5],xl:v=>fmt(v,0)+' ms',ser,ref}))}
+ return h}
+
+function sFlk(W,H){const vm=W2V(),rows=[0,1,2].map(k=>{const j=vm[k];return j==null?null:{p1:FL.p1[j],p10:FL.p10[j],pl:plt(j),pin:FL.pin[j]}});
+ const c=v=>v==null?'—':`<span class="${v>1?'bad':'ok'}">${fmt(v,2)}</span>`;
+ let h=`<table class="tb"><thead><tr><th></th><th>Pst (1 min)</th><th>Pst (10 min)</th><th>Plt (2 h)</th></tr></thead><tbody>${rows.map((r,k)=>`<tr><th style="color:${CC(k)}">L${k+1}</th><td>${r?c(r.p1):'—'}</td><td>${r?c(r.p10):'—'}</td><td>${r?c(r.pl):'—'}</td></tr>`).join('')}</tbody></table>`;
+ const ser=rows.map((r,k)=>r?{c:CC(k),d:r.pin.map((v,j)=>[j-r.pin.length+1,v])}:null).filter(Boolean),mx=Math.max(.5,...ser.flatMap(s=>s.d.map(p=>p[1])));
+ h+=`<div class="note">Senzație instantanee de flicker Pinst, ultimele 90 de secunde (unități relative)</div>`+svgw(W,H-146,chart(W,H-146,{x:[-89,0],y:[0,nice(mx)],xl:v=>fmt(v,0)+' s',ser}));return h}
+function W2V(){return[0,1,2].map(k=>{const a=W.v[k];return a!=null&&a<3&&W.v[3]===3?a:null})}
+
+function sTrd(W,H){const tp=TP[ui.tp],d=LOG;if(d.length<2)return`<div class="note">Se adună date…</div>`;
+ const ns=tp.ph?3:1,ser=[];for(let k=0;k<ns;k++)ser.push({c:tp.ph?CC(k):'#fff',d:d.map(r=>[r.t,tp.f(r)[k]])});
+ const ys=ser.flatMap(s=>s.d.map(p=>p[1])),y0=Math.min(...ys),y1=Math.max(...ys),pd=(y1-y0)*.12||Math.abs(y1)*.01||1;
+ const ci=ui.tc>=0?Math.round(ui.tc*(d.length-1)):-1;
+ const stats=ser.map((s,k)=>{const a=s.d.map(p=>p[1]);return`<span style="color:${s.c}">${tp.ph?'L'+(k+1)+' ':''}${ci>=0?'= '+fmt(a[ci],tp.d):`min ${fmt(Math.min(...a),tp.d)} · max ${fmt(Math.max(...a),tp.d)}`}</span>`}).join('');
+ const hh=(W<520||tp.ph)?46:30;
+ return`<div class="hh" style="height:${hh}px"><span style="color:#fff;font-weight:600">${tp.n}${tp.u?' ('+tp.u+')':''}</span>${ci>=0?`<span>${clk(d[ci].t)}</span>`:''}${stats}</div>`+svgw(W,H-hh,chart(W,H-hh,{x:[d[0].t,d[d.length-1].t],y:[y0-pd,y1+pd],xl:clk,ser,cx:ci>=0?d[ci].t:null}))}
+
+function sMon(){const P=M.ph;let hw=0,hv=0,hr=0;P.forEach(p=>{for(const h in LIM){if(p.v[h]&&p.U1>1){const v=cabs(p.v[h])/p.U1*100,q=v/LIM[h];if(q>hr){hr=q;hw=h;hv=v}}}});
+ const vm=W2V(),pl=Math.max(...vm.map(j=>j==null?0:plt(j)));
+ const rows=[...P.map((p,k)=>({n:`Tensiune L${k+1}`,v:`${fmt(p.U,1)} V`,r:Math.abs(p.U-230)/23})),{n:'THD U (max)',v:`${fmt(Math.max(...P.map(p=>p.thdU)),1)} %`,r:Math.max(...P.map(p=>p.thdU))/8},{n:'Armonici individuale',v:hw?`h${hw}: ${fmt(hv,1)} %`:'—',r:hr},{n:'Dezechilibru u2',v:`${fmt(M.u2,2)} %`,r:M.u2/2},{n:'Flicker Plt (max)',v:fmt(pl,2),r:pl},{n:'Frecvență',v:`${fmt(M.f,2)} Hz`,r:Math.abs(M.f-50)/.5}];
+ return`<div class="note">Valori actuale față de limitele EN 50160 (linia albă = 100 % din limită)</div>${rows.map(o=>`<div class="mr"><span>${o.n}</span><div class="bar"><i class="${o.r>1?'x':''}" style="width:${Math.min(o.r,1.5)/1.5*100}%"></i><b></b></div><span class="${o.r>1?'bad':''}">${o.v}</span></div>`).join('')}
+ <div class="mr"><span>Evenimente</span><div class="note" style="padding:0">${EV.length?EV.length+' înregistrate (vezi Goluri și supratensiuni)':'niciunul'}</div><span>${EV.length}</span></div>`}
+
+function sStd(){const ok=WK.rows.filter(r=>r.ok).length;
+ return`<div class="scrl"><div class="note">Săptămână simulată: 1008 intervale de 10 min, profil de zi lucrătoare (07–16 sarcină maximă). <b class="${ok===WK.rows.length?'ok':'bad'}">${ok} din ${WK.rows.length} conforme</b></div>
+ <table class="tb"><thead><tr><th>Parametru și criteriu</th><th>Rezultat</th><th>În limită</th><th>Stare</th></tr></thead><tbody>${WK.rows.map(r=>`<tr><th><span style="color:#fff">${r.n}</span><br>${r.c}</th><td style="white-space:normal;min-width:9em">${r.v}</td><td>${fmt(r.p,1)} %</td><td class="${r.ok?'ok':'bad'}" style="font-weight:600">${r.ok?'Conform':'Neconform'}</td></tr>`).join('')}
+ <tr><th><span style="color:#fff">Goluri și întreruperi</span><br>fără limite, doar statistică orientativă</th><td>${EV.length} în sesiune</td><td>—</td><td class="mut">Info</td></tr></tbody></table>
+ <div class="note">F1 generează altă săptămână. Dacă analizorul e montat greșit, raportul este afectat (de exemplu tensiuni inversate dau dezechilibru aparent uriaș).</div></div>`}
+
+function sConn(){const d=diag(M),all=d.every(x=>x.ok),lb=j=>j==null?'—':['L1','L2','L3','N','PE'][j];
+ return`<div class="scrl"><div class="note" style="font-size:14px">${all?'<b class="ok">Conexiune corectă: poți începe înregistrarea.</b>':'<b class="bad">Probleme de conexiune detectate</b>'}</div>
+ <table class="tb"><thead><tr><th>Canal</th><th>pe</th><th>U (V)</th><th>I (A)</th><th>P (kW)</th><th>φ</th></tr></thead><tbody>${M.ph.map((p,k)=>`<tr><th style="color:${CC(k)}">U${k+1} / A${k+1}</th><td>${lb(W.v[k])} / ${lb(W.c[k].on)}${W.c[k].r?' ⇄':''}</td><td>${fmt(p.U,1)}</td><td>${fmt(p.I,1)}</td><td class="${p.P<0?'bad':''}">${fmt(p.P/1e3,1)}</td><td>${fmt(p.phi,0)}°</td></tr>`).join('')}</tbody></table>
+ <ul class="cl">${d.map(x=>`<li><span class="bg ${x.ok?'ok':'bad'}">${x.ok?'OK':'!'}</span><span><b>${x.t}</b>: ${x.m}</span></li>`).join('')}</ul></div>`}
+
+function sMem(){if(!MEM.length)return`<div class="boot" style="padding:20px"><b style="font-size:20px">Memoria este goală</b><span class="mut">Apasă SALVEAZĂ pe orice ecran ca să păstrezi o captură a măsurătorii.</span></div>`;
+ return`<div class="note">▲▼ alege, OK reafișează captura (ÎNAPOI revine la măsurarea curentă), F1 șterge.</div><table class="tb"><thead><tr><th>#</th><th>Ora</th><th>Ecran</th><th>Scenariu</th></tr></thead><tbody>${MEM.map((m,j)=>`<tr class="${j===memSel?'sel':''}"><th>${j+1}</th><td>${clk(m.t)}</td><td>${SNAME[m.scr]}</td><td>${m.sc.s}</td></tr>`).join('')}</tbody></table>`}
+
+const SETI=[{n:'Configurație rețea',v:()=>'3F+N stea (3P4W)'},{n:'Tensiune nominală Un',v:()=>'230 V (400 V între faze)'},{n:'Frecvență nominală',v:()=>'50 Hz'},{n:'Senzori de curent',v:()=>CFG.cl?'bobine Rogowski 3000 A':'clești AC 1000 A',ch:()=>{CFG.cl^=1}},{n:'Interval înregistrare',v:()=>CFG.li+' s',ch:d=>{const o=[1,5,10];CFG.li=o[(o.indexOf(CFG.li)+d+3)%3]}},{n:'Set de limite',v:()=>'EN 50160 (joasă tensiune)'},{n:'Lumină ecran',v:()=>['50 %','75 %','100 %'][CFG.br],ch:d=>{CFG.br=(CFG.br+d+3)%3;$('#scr').style.filter=`brightness(${[.6,.8,1][CFG.br]})`}},{n:'Ceas',v:()=>clk(simT)}];
+function sSet(){return`<div class="note">▲▼ alege rândul, ◀ ▶ schimbă valoarea (unde este permis)</div><table class="tb"><tbody>${SETI.map((o,j)=>`<tr class="${j===ui.si?'sel':''}"><th>${o.n}</th><td style="text-align:left">${o.ch?'◀ ':''}${o.v()}${o.ch?' ▶':''}</td></tr>`).join('')}</tbody></table><div class="note">Simulatorul lucrează numai în configurația 3F+N. Clemele și cleștii se montează pe bancul de lucru.</div>`}
+
+const SF={menu:sMenu,scope:sScope,vah:sVah,phas:sPhas,harm:sHarm,pow:sPow,nrg:sNrg,unb:sUnb,evt:sEvt,flk:sFlk,trd:sTrd,mon:sMon,std:sStd,conn:sConn,mem:sMem,set:sSet};
+
+/* ---------- soft keys ---------- */
+const SK={
+ scope:[{l:'Tensiuni',a:()=>ui.sc='V',on:()=>ui.sc==='V'},{l:'Curenți',a:()=>ui.sc='I',on:()=>ui.sc==='I'},{l:'U + I',a:()=>ui.sc='VI',on:()=>ui.sc==='VI'},{l:'Neutru',a:()=>ui.sn^=1,on:()=>ui.sn},{l:'Cursor',a:()=>ui.cur=ui.cur<0?.25:-1,on:()=>ui.cur>=0}],
+ harm:[{l:()=>ui.hq==='V'?'Tensiune':'Curent',a:()=>{ui.hq=ui.hq==='V'?'I':'V'}},{l:()=>'Faza '+['L1','L2','L3','N'][ui.hp]+' ›',a:()=>{ui.hp=(ui.hp+1)%(ui.hq==='V'?3:4)}},{l:()=>ui.ht?'Tabel':'Bare',a:()=>ui.ht^=1},{l:'Limite EN',a:()=>ui.hl^=1,on:()=>ui.hl}],
+ pow:['L1','L2','L3','Total'].map((n,j)=>({l:n,a:()=>ui.pw=j,on:()=>ui.pw===j})).concat([{l:()=>ui.pg?'Tabel':'Diagramă',a:()=>ui.pg^=1,on:()=>ui.pg}]),
+ nrg:[{l:()=>E.on?'Oprește':'Pornește',a:()=>E.on^=1},{l:'Resetează',a:()=>{E={on:1,t:0,p:0,q:0,s:0}}}],
+ evt:[{l:'Pornire motor',a:()=>trig('mot')},{l:'Întrerup.',a:()=>trig('int')},{l:'Supratens.',a:()=>trig('swl')},{l:'Șterge',a:()=>{EV=[];evSel=-1}},{l:()=>ui.evm?'Listă':'Tabel EN',a:()=>ui.evm^=1}],
+ trd:[{l:()=>TP[ui.tp].n+' ›',a:()=>ui.tp=(ui.tp+1)%TP.length},{l:'Cursor',a:()=>ui.tc=ui.tc<0?.98:-1,on:()=>ui.tc>=0},{l:'Golește',a:()=>{LOG=LOG.slice(-2)}}],
+ std:[{l:'Altă săptămână',a:()=>{WK=week(1+Math.floor(Math.random()*2147483645))}}],
+ mem:[{l:'Șterge',a:()=>{MEM.splice(memSel,1);memSel=Math.max(0,Math.min(memSel,MEM.length-1))}}]
+};
+
+/* ---------- rendering ---------- */
+function flash(t){ui.msg=t;ui.msgT=tickN+3}
+function render(){
+ const b=$('#body'),st=$('#stat'),sk=$('#skl');$('#kHold').classList.toggle('on',hold);
+ const pb=$('#phb'),inf=$('#inf');
+ if(!pwr||boot>0||!M){pb.innerHTML='';inf.innerHTML=''}else{const PB=[['#e2493c','#fff'],['#f0c02c','#1b1b1b'],['#3384dc','#fff'],['#9aa6b2','#111']];
+  pb.innerHTML=M.ph.map((p,k)=>`<div style="background:${PB[k][0]};color:${PB[k][1]}"><small>${k+1}</small>${fmt(p.U,1)}<small>V</small></div>`).join('')+`<div style="background:${PB[3][0]};color:${PB[3][1]}"><small>N</small>${fmt(.15+M.N.I*.012,1)}<small>V</small></div>`;
+  inf.innerHTML=`${hold&&!ui.rc?'<span style="color:#ff8f86">HOLD</span>':''}<span>230V 50Hz 3Ø Y</span><span>EN50160</span>`}
+ if(!pwr){st.innerHTML='';sk.innerHTML='';b.innerHTML='<div class="off"></div>';st.style.visibility=sk.style.visibility='hidden';return}
+ st.style.visibility=sk.style.visibility='visible';
+ if(boot>0){st.innerHTML='<span class="nm">PQA-3</span>';sk.innerHTML='<span></span>'.repeat(5);b.innerHTML=`<div class="boot"><b>PQA-3 Trainer</b><span class="mut">Autotest… versiune software 2.4 (simulator)</span><span class="mut">Configurație 3F+N · 230 V · 50 Hz · EN 50160</span></div>`;return}
+ if(!M)return;
+ const bad=!diagOK();
+ st.innerHTML=`<span class="nm">${SNAME[ui.scr]}</span><span class="mut">${sc.s}</span><span class="sp"></span>${ui.rc?'<span class="hb">MEMORIE</span>':hold?'<span class="hb">HOLD</span>':''}${bad?'<span class="wb">! conex.</span>':''}<span>${clk(simT)}</span>`;
+ const W0=b.clientWidth,H0=b.clientHeight,sTop=(b.querySelector('.scrl')||{}).scrollTop||0;
+ b.innerHTML=(SF[ui.scr]||sMenu)(W0,H0)+(ui.msg&&tickN<ui.msgT?`<div class="msg">${ui.msg}</div>`:'');
+ const sc2=b.querySelector('.scrl');if(sc2&&sTop)sc2.scrollTop=sTop;
+ const a=SK[ui.scr]||[];sk.innerHTML=[0,1,2,3,4].map(j=>{const k=a[j];return`<span class="${k&&k.on&&k.on()?'on':''}">${k?(typeof k.l==='function'?k.l():k.l):''}</span>`}).join('');
+}
+const TH={
+menu:`<h3>Meniul principal</h3><p>Ca la analizoarele portabile reale, funcțiile se aleg din meniu cu săgețile și OK, iar tastele F1–F5 au funcții care se schimbă de la un ecran la altul (eticheta lor apare pe ultimul rând al ecranului). ÎNAPOI revine la meniu, HOLD îngheață afișajul, SALVEAZĂ păstrează o captură în Memorie. MONITOR și OSCILOSCOP sunt taste de acces direct.</p>`,
+conn:`<h3>Montajul în rețea trifazată cu neutru (3F+N)</h3><p>Se folosesc 5 cleme de tensiune (U1, U2, U3, N și împământarea ⏚) și 4 clești de curent (A1–A3 pe faze, AN pe neutru). Ordinea sigură: împământare, neutru, faze; la demontare, invers. Conductoarele din tablou au culorile IEC 60445: L1 maro, L2 negru, L3 gri, N albastru, PE verde-galben.</p><ul><li>succesiune directă: U2 întârzie cu 120° față de U1, U3 cu 240°;</li><li>P &gt; 0 pe fiecare fază (consumator);</li><li>unghiul φ dintre U și I al aceleiași faze între −90° și +90°, tipic 0–45° la sarcini inductive.</li></ul><p>Un clește întors rotește curentul cu 180°, unul pus pe altă fază îl rotește cu ±120°. Valorile RMS rămân corecte, dar P, Q, PF și energiile devin greșite.</p>`,
+scope:`<h3>Forma de undă</h3><p>Analizorul eșantionează sincron cu rețeaua (clasa A: ferestre de 10 perioade la 50 Hz). Ecranul arată 2 perioade (40 ms). F5 activează cursorul, mutat cu ◀ ▶, care citește valorile instantanee. Factorul de vârf <span class="f">CF = Uvârf/Urms</span> este √2 ≈ 1,41 la o sinusoidă; curenții redresoarelor au CF de 1,8–3, iar o tensiune turtită la vârf (CF &lt; 1,41) arată multe sarcini electronice pe aceeași rețea.</p>`,
+vah:`<h3>Valori efective adevărate (True RMS)</h3><p><span class="f">U = √(U1² + U2² + … + U50²)</span>: RMS include toate armonicile. Clasa A calculează RMS pe 10 perioade și agregă la 3 s, 10 min și 2 h. Tensiunea între faze este √3 ≈ 1,73 ori cea de fază doar într-un sistem simetric și sinusoidal. Curentul din neutru este suma fazorială a curenților de fază; armonicile homopolare (3, 9, 15) se adună în neutru.</p>`,
+phas:`<h3>Diagrama fazorială</h3><p>Fazorii fundamentalei (50 Hz) sunt raportați la U1 = 0°. Unghiurile cresc în sens trigonometric, deci în succesiune directă U2 apare la −120° și U3 la +120°. <span class="f">φ = ∠U − ∠I</span>: pozitiv la sarcini inductive (curentul întârzie), negativ la capacitive. Diagrama este cel mai rapid test al montajului: fiecare curent trebuie să fie lângă tensiunea fazei sale.</p>`,
+harm:`<h3>Armonici și THD</h3><p><span class="f">THD = √(Σ Uh², h = 2…40) / U1 · 100 %</span>. Bara h1 este trunchiată; liniile roșii arată limitele EN 50160 pentru armonicile individuale de tensiune (h3 5 %, h5 6 %, h7 5 %, h11 3,5 %, h13 3 %). ◀ ▶ mută cursorul pe armonici, ▲ ▼ schimbă faza. Secvența într-un sistem simetric: h = 3k+1 directă, h = 3k−1 inversă, h = 3k homopolară. Factorul <span class="f">K = Σ h²·Ih² / Σ Ih²</span> arată încălzirea suplimentară a transformatoarelor (K = 1 la curent sinusoidal).</p>`,
+pow:`<h3>Puterile în regim deformant</h3><p><span class="f">P = Σ Uh·Ih·cos φh</span>, <span class="f">Q = Σ Uh·Ih·sin φh</span> (Budeanu), <span class="f">S = U·I</span> (RMS adevărate) și puterea deformantă <span class="f">D = √(S² − P² − Q²)</span>. Desenul arată paralelipipedul puterilor: P și Q formează triunghiul clasic, D adaugă a treia dimensiune, deci <span class="f">S² = P² + Q² + D²</span>.</p><p><b>PF = P/S</b> include armonicile; <b>cos φ (DPF)</b> doar defazajul fundamentalelor. Cu tensiune aproape sinusoidală, <span class="f">PF ≈ cos φ / √(1 + THDi²)</span>. Q negativ înseamnă regim capacitiv. „P armonici” negativ arată că sarcina trimite putere armonică spre rețea. Totalul S este aici suma aritmetică pe faze; IEEE 1459 propune S efectiv și componentele S1, SN, DI, DV, SH.</p>`,
+nrg:`<h3>Energie</h3><p><span class="f">Ep = ∫ P dt</span>, <span class="f">Eq = ∫ Q dt</span>, <span class="f">Es = ∫ S dt</span>. PF mediu pe perioadă este Ep/Es, iar factorul de putere folosit la facturarea energiei reactive este <span class="f">cos φmed = Ep / √(Ep² + Eq²)</span>. În modul accelerat 1 s real înseamnă 1 min.</p>`,
+unb:`<h3>Dezechilibru (componente simetrice)</h3><p>Cu operatorul a = 1∠120°: <span class="f">U2 = (U_L1 + a²·U_L2 + a·U_L3)/3</span> și <span class="f">u2 = U2/U1 · 100 %</span>. EN 50160 cere u2 ≤ 2 % în 95 % din intervalele de 10 min ale săptămânii (până la 3 % în unele rețele). Tensiunea inversă produce în motoare un câmp care se rotește invers; impedanța inversă a motorului e apropiată de cea de pornire, deci 2–3 % tensiune inversă dau curenți inverși de 10–20 % și încălzire mare.</p>`,
+evt:`<h3>Goluri, supratensiuni temporare și întreruperi</h3><p>Analizorul compară Urms(½) (RMS pe o perioadă, actualizat la fiecare semiperioadă, IEC 61000-4-30) cu pragurile: gol sub 90 % din Uref, întrerupere sub 5 %, supratensiune peste 110 %. Evenimentul are tensiunea reziduală (sau maximă) și durata. EN 50160 nu limitează numărul golurilor; le clasifică în tabelul F5 după tensiune reziduală și durată.</p>`,
+flk:`<h3>Flicker</h3><p>Flickerul este senzația de instabilitate a luminii produsă de fluctuațiile de tensiune (sudură, cuptoare cu arc, porniri frecvente). Flickermetrul IEC 61000-4-15 modelează lampa de 60 W / 230 V, ochiul și creierul și dă senzația instantanee Pinst. <span class="f">Pst</span> se calculează la 10 min, <span class="f">Plt = ∛(Σ Pst³ / 12)</span> la 2 h. Pst = 1 este pragul de iritare; EN 50160 cere Plt ≤ 1 în 95 % din timp.</p>`,
+trd:`<h3>Înregistrare (tendință)</h3><p>Înregistratorul salvează valorile principale la intervalul din Configurare (în modul accelerat 1 s real = 1 min simulat). F1 schimbă parametrul, F2 activează cursorul (◀ ▶). Un analizor clasa A păstrează medii, minime și maxime pe 10 min și marchează intervalele cu evenimente. Tendința arată legătura sarcină–calitate: THDu crește cu curentul VFD-urilor, tensiunea scade la pornirea motoarelor.</p>`,
+mon:`<h3>Monitorul calității tensiunii</h3><p>Rezumat al parametrilor de tensiune față de limitele EN 50160. Linia albă marchează limita; o bară roșie o depășește. Valorile sunt cele actuale. Verdictul oficial se obține doar dintr-o înregistrare de cel puțin o săptămână (ecranul Raport EN 50160).</p>`,
+std:`<h3>Evaluarea EN 50160 (joasă tensiune)</h3><p>Standardul descrie tensiunea furnizată în punctul de delimitare. Valorile de 10 min se compară cu limitele pe o săptămână: Un ± 10 % în 95 % din timp, THD ≤ 8 %, armonici individuale după tabel, u2 ≤ 2 %, Plt ≤ 1, frecvența 50 Hz ± 1 % în 99,5 % din an. Intervalele cu evenimente se marchează. Factorul de putere și armonicile de curent nu fac parte din EN 50160 (vezi IEC 61000-3-x, IEEE 519 și reglementările naționale).</p>`,
+mem:`<h3>Memorie</h3><p>SALVEAZĂ păstrează o captură completă a măsurătorii (toate valorile, nu doar imaginea). Din Memorie o poți reafișa pe orice ecran: este modul în care se documentează o problemă găsită pe teren înainte de raport.</p>`,
+set:`<h3>Configurare</h3><p>Înainte de măsurare se verifică tensiunea nominală, frecvența, tipul de senzori de curent și setul de limite. O tensiune nominală greșită mută toate pragurile de evenimente; un senzor de curent configurat greșit dă curenți și puteri greșite cu un factor constant.</p>`
+};
+function go(s){ui.scr=s;ui.rc=false;$('#th').innerHTML=`<h2>Explicații</h2>${TH[s]||''}`;render();tutCheck()}
+
+/* ---------- keys ---------- */
+function key(k){
+ if(k==='pwr'){pwr=!pwr;if(pwr){boot=2;ui.scr='menu';$('#th').innerHTML=`<h2>Explicații</h2>${TH.menu}`}render();return}
+ if(!pwr||boot>0)return;
+ const s=ui.scr;
+ if(k[0]==='f'){const a=(SK[s]||[])[+k[1]];if(a){a.a();render()}tutCheck();return}
+ if(k==='menu'){go('menu');return}
+ if(k==='mon'){go('mon');return}
+ if(k==='scope'){go('scope');return}
+ if(k==='set'){go('set');return}
+ if(k==='memk'){go('mem');return}
+ if(k==='lit'){SETI.find(o=>o.n==='Lumină ecran').ch(1);flash('Lumină ecran '+['50 %','75 %','100 %'][CFG.br]);render();return}
+ if(k==='hold'){if(ui.rc){ui.rc=false;hold=false;M=measure(simT)}else{hold=!hold;if(!hold)M=measure(simT)}render();return}
+ if(k==='save'){MEM.push({t:simT,scr:s,M,sc});memSel=MEM.length-1;flash(`Captură salvată în memorie (#${MEM.length})`);render();tutCheck();return}
+ if(k==='esc'){if(ui.rc){ui.rc=false;hold=false;M=measure(simT);go('mem')}else go('menu');return}
+ const dx=k==='left'?-1:k==='right'?1:0,dy=k==='up'?-1:k==='down'?1:0;
+ if(s==='menu'){if(k==='ok'){go(MENU[ui.mi][0]);return}ui.mi=Math.max(0,Math.min(MENU.length-1,ui.mi+dx+2*dy))}
+ else if(s==='harm'){if(dx){ui.hs=Math.max(1,Math.min(40,ui.hs+dx))}if(dy){const n=ui.hq==='V'?3:4;ui.hp=(ui.hp+dy+n)%n}}
+ else if(s==='scope'){if(dx){if(ui.cur<0)ui.cur=.25;ui.cur=Math.max(0,Math.min(1,ui.cur+dx/40))}}
+ else if(s==='trd'){if(dx){if(ui.tc<0)ui.tc=.98;ui.tc=Math.max(0,Math.min(1,ui.tc+dx/50))}if(dy)ui.tp=(ui.tp+dy+TP.length)%TP.length}
+ else if(s==='pow'){if(dx)ui.pw=(ui.pw+dx+4)%4}
+ else if(s==='evt'){if(dy&&EV.length)evSel=Math.max(0,Math.min(EV.length-1,evSel-dy));if(k==='ok')ui.evm^=1}
+ else if(s==='mem'){if(dy&&MEM.length)memSel=Math.max(0,Math.min(MEM.length-1,memSel+dy));if(k==='ok'&&MEM[memSel]){const m=MEM[memSel];hold=true;M=m.M;ui.scr=m.scr;$('#th').innerHTML=`<h2>Explicații</h2>${TH[m.scr]||''}`;ui.rc=true}}
+ else if(s==='set'){if(dy)ui.si=(ui.si+dy+SETI.length)%SETI.length;if(dx&&SETI[ui.si].ch)SETI[ui.si].ch(dx)}
+ else if(s==='std'||s==='conn'||s==='vah'||s==='unb'){const e=$('#body .scrl');if(e&&dy)e.scrollTop+=dy*60}
+ else if(s==='phas'&&dy){}
+ render();tutCheck()}
+function trig(k){addEvent(k);const m=measure(simT+.25);if(!hold)M=m;logRec(m);render();tutCheck()}
+
+/* ---------- bench ---------- */
+const BC=['#7a4723','#1d1d1d','#8e949a','#2563c9','#3c9a3a'],LNM=['L1','L2','L3','N','PE'];
+const VLD=[{n:'U1',c:'#e2382b'},{n:'U2',c:'#eebd1f'},{n:'U3',c:'#2d82dc'},{n:'N',c:'#f3f5f7'},{n:'⏚',c:'#3c9a3a'}],CLD=[{n:'A1',c:'#e2382b'},{n:'A2',c:'#eebd1f'},{n:'A3',c:'#2d82dc'},{n:'AN',c:'#f3f5f7'}];
+const vAt=k=>k<4?W.v[k]:W.g;
+function renderJacks(){const g=(t,arr,cl)=>`<div class="jg"><div>${arr.map(o=>`<span class="jk ${cl||''} ${o.on?'on':''}" style="--jc:${o.c}"><i></i>${o.n}</span>`).join('')}</div><span>${t}</span></div>`;
+ $('#jacks').innerHTML=g('curent',CLD.map((L,k)=>({...L,on:W.c[k].on!=null})),'cl')+g('tensiune 1000 V CAT III',VLD.map((L,k)=>({...L,on:vAt(k)!=null})))}
+function renderBench(){renderJacks();
+ const el=$('#bfig'),Wd=el.clientWidth,Hd=el.clientHeight;if(!Wd)return;
+ const nar=Wd<560,ys=[.15,.27,.39,.51,.63].map(f=>Math.round(f*Hd)),x0=nar?44:70,lw=nar?60:96,x1=Wd-lw-10,xt=Math.round(x0+(x1-x0)*(nar?.2:.22)),xc=Math.round(x0+(x1-x0)*.66);
+ const iy=Hd-40,vj=k=>Math.round(Wd*(nar?.08:.12)+k*Wd*(nar?.085:.075)),cj=k=>Math.round(Wd*(nar?.56:.58)+k*Wd*(nar?.11:.09));
+ let s=`<defs><pattern id="pe" width="16" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#3c9a3a"/><rect x="8" width="8" height="8" fill="#e7d21e"/></pattern></defs>`;
+ s+=`<rect x="6" y="${ys[0]-34}" width="${x1-2}" height="${ys[4]-ys[0]+60}" rx="10" fill="#b9c2ca" stroke="#8c979f"/><text x="14" y="${ys[0]-17}" style="fill:#3a4550">Tablou general</text>`;
+ ys.forEach((y,j)=>{s+=`<line x1="${x0}" y1="${y}" x2="${x1+8}" y2="${y}" stroke="#222" stroke-width="9" stroke-linecap="round"/><line x1="${x0}" y1="${y}" x2="${x1+8}" y2="${y}" stroke="${j===4?'url(#pe)':BC[j]}" stroke-width="7" stroke-linecap="round"/><text x="${x0-10}" y="${y+5}" text-anchor="end">${LNM[j]}</text>`;
+  s+=`<rect x="${xt-16}" y="${y-12}" width="32" height="24" rx="3" fill="#e9edf0" stroke="#5f6b75"/><circle cx="${xt}" cy="${y}" r="6" fill="#c4ccd3" stroke="#5f6b75"/><line x1="${xt-4}" y1="${y}" x2="${xt+4}" y2="${y}" stroke="#5f6b75" stroke-width="1.6"/>`;
+  s+=`<rect data-bt="${j}" x="${xt-34}" y="${y-16}" width="68" height="32" fill="${BS&&BS[0]==='v'?'rgba(43,85,192,.18)':'transparent'}" rx="6"/>`;
+  s+=`<rect data-bc="${j}" x="${xc-58}" y="${y-15}" width="116" height="30" fill="${BS&&BS[0]==='c'?'rgba(43,85,192,.18)':'transparent'}" rx="6"/>`});
+ s+=`<rect x="${x1+8}" y="${ys[0]-22}" width="${lw-6}" height="${ys[4]-ys[0]+44}" rx="10" fill="#e8ecef" stroke="#5f6b75" stroke-width="1.5"/><circle cx="${x1+8+(lw-6)/2}" cy="${(ys[0]+ys[4])/2-8}" r="${nar?16:22}" fill="none" stroke="#5f6b75" stroke-width="2"/><text x="${x1+8+(lw-6)/2}" y="${(ys[0]+ys[4])/2-3}" text-anchor="middle">M</text><text x="${x1+8+(lw-6)/2}" y="${(ys[0]+ys[4])/2+(nar?28:36)}" text-anchor="middle">Sarcină</text>`;
+ s+=`<text x="${xc}" y="${ys[0]-17}" text-anchor="middle" style="fill:#3a4550">zona cleștilor</text>`;
+ // instrument strip
+ s+=`<rect x="8" y="${iy-6}" width="${Wd-16}" height="40" rx="10" fill="#2f353b"/>`;
+ const lead=(x,y,tx,ty,c,sel)=>`<path d="M${x},${y} C${x},${y-90} ${tx},${ty+80} ${tx},${ty+8}" stroke="#1b1f23" stroke-width="${sel?8:6}" fill="none"/><path d="M${x},${y} C${x},${y-90} ${tx},${ty+80} ${tx},${ty+8}" stroke="${c}" stroke-width="${sel?5:3.5}" fill="none"/>`;
+ // voltage leads
+ const cnt={};
+ VLD.forEach((L,k)=>{const x=vj(k),at=vAt(k),sel=BS==='v'+k;s+=`<circle cx="${x}" cy="${iy+8}" r="9" fill="#111" stroke="${L.c}" stroke-width="3"/><text x="${x}" y="${iy+30}" text-anchor="middle" style="fill:#e9eef2;font-size:13px">${L.n}</text>`;
+  if(at==null){const py=iy-44;s+=lead(x,iy,x,py-8,L.c,sel)+`<g data-b="v${k}"><rect x="${x-11}" y="${py-14}" width="22" height="26" rx="4" fill="${L.c}" stroke="${sel?'#2b55c0':'#1b1f23'}" stroke-width="${sel?3:1.5}"/><rect x="${x-14}" y="${py-24}" width="28" height="44" fill="transparent"/></g>`}
+  else{const n=cnt['t'+at]=(cnt['t'+at]||0)+1,tx=xt+(n-1)*12-4,ty=ys[at];s+=lead(x,iy,tx,ty+6,L.c,sel)+`<g data-b="v${k}" data-at="t${at}"><rect x="${tx-7}" y="${ty-3}" width="14" height="18" rx="3" fill="${L.c}" stroke="${sel?'#2b55c0':'#1b1f23'}" stroke-width="${sel?3:1.5}"/><rect x="${tx-12}" y="${ty-10}" width="24" height="30" fill="transparent"/></g>`}});
+ // clamps
+ CLD.forEach((L,k)=>{const x=cj(k),c=W.c[k],sel=BS==='c'+k;s+=`<rect x="${x-10}" y="${iy}" width="20" height="16" rx="3" fill="#111" stroke="${L.c}" stroke-width="2.5"/><text x="${x}" y="${iy+30}" text-anchor="middle" style="fill:#e9eef2;font-size:13px">${L.n}</text>`;
+  let cx,cy;if(c.on==null){cx=x;cy=iy-48}else{const n=cnt['c'+c.on]=(cnt['c'+c.on]||0)+1;cx=xc+(n-1)*34-(n>1?0:0);cy=ys[c.on]}
+  s+=`<path d="M${x},${iy} C${x},${iy-70} ${cx},${cy+90} ${cx},${cy+15}" stroke="#1b1f23" stroke-width="${sel?6:4.5}" fill="none"/><path d="M${x},${iy} C${x},${iy-70} ${cx},${cy+90} ${cx},${cy+15}" stroke="#55606a" stroke-width="${sel?3.5:2.5}" fill="none"/>`;
+  const dir=c.r?-1:1;s+=`<g data-b="c${k}"${c.on!=null?` data-at="c${c.on}"`:''}><circle cx="${cx}" cy="${cy}" r="15" fill="rgba(30,34,38,.88)" stroke="${sel?'#2b55c0':L.c}" stroke-width="${sel?5:4}"/><path d="M${-7*dir},0H${7*dir}M${3*dir},-4.5L${7.5*dir},0L${3*dir},4.5" transform="translate(${cx},${cy})" stroke="#fff" stroke-width="2.2" fill="none"/>${c.on!=null?`<rect x="${cx+18}" y="${cy-9}" width="26" height="18" rx="4" fill="#f4f6f8" stroke="#5f6b75"/><text x="${cx+31}" y="${cy+5}" text-anchor="middle">${L.n}</text>`:''}<circle cx="${cx}" cy="${cy}" r="20" fill="transparent"/></g>`});
+ el.innerHTML=`<svg viewBox="0 0 ${Wd} ${Hd}" width="${Wd}" height="${Hd}" role="img" aria-label="Tablou cu conductoarele L1, L2, L3, N, PE, clemele de tensiune și cleștii analizorului">${s}</svg>`;
+ const nm=BS?(BS[0]==='v'?'clema '+VLD[+BS[1]].n:'cleștele '+CLD[+BS[1]].n):'';
+ $('#bmsg').innerHTML=bmsg||(BS?`Ai selectat <b>${nm}</b>. Atinge ${BS[0]==='v'?'o bornă din tablou (pătratele din stânga)':'un cablu în zona cleștilor'} ca să-l montezi.`:'Nicio piesă selectată. Atinge o clemă (sus de intrările U1…⏚) sau un clește (A1…AN).');
+ $('#bFlip').disabled=!(BS&&BS[0]==='c'&&W.c[+BS[1]].on!=null);$('#bOff').disabled=!(BS&&(BS[0]==='v'?vAt(+BS[1])!=null:W.c[+BS[1]].on!=null));bmsg=''}
+function wch(){M=measure(simT);WK=week(WK?WK.seed:12345);renderBench();render();tutCheck()}
+function benchClick(t){
+ const b=t.dataset.b,at=t.dataset.at,bt=t.dataset.bt,bc=t.dataset.bc;
+ if(BS&&b!==BS){const isV=BS[0]==='v',k=+BS[1];let tg=null;if(bt!=null)tg=['t',+bt];else if(bc!=null)tg=['c',+bc];else if(at)tg=[at[0],+at.slice(1)];
+  if(tg){if(isV&&tg[0]==='t'){if(k<4)W.v[k]=tg[1];else W.g=tg[1];BS=null;wch();return}if(!isV&&tg[0]==='c'){W.c[k].on=tg[1];BS=null;wch();return}
+   if(!b){bmsg=isV?'Clemele de tensiune se prind pe borne (pătratele din stânga), nu în zona cleștilor.':'Cleștii se prind în jurul cablurilor, în zona din dreapta bornelor.';renderBench();return}}}
+ if(b){BS=BS===b?null:b;renderBench()}}
+function benchAct(a){
+ if(a==='flip'&&BS&&BS[0]==='c'){W.c[+BS[1]].r^=1}
+ else if(a==='off'&&BS){const k=+BS[1];if(BS[0]==='v'){if(k<4)W.v[k]=null;else W.g=null}else{W.c[k]={on:null,r:0}}BS=null}
+ else if(a==='all'){W=EMW();BS=null}
+ else if(a==='fix'){W=OKW();BS=null}
+ wch()}
+
+/* ---------- tutorial ---------- */
+const lastMot=()=>{const e=[...EV].reverse().find(e=>e.k==='mot');return e||null};
+const LES=[
+{t:'Montajul analizorului pe tablou',sc:'ref',w:'empty',steps:[
+ {k:'cond',q:'Pe bancul de lucru, atinge clema verde-galbenă ⏚ de lângă intrările analizorului, apoi borna PE din tablou.',c:()=>W.g===4,ex:'Ordinea sigură este: împământare, neutru, faze; la demontare, invers. Lucrează cu echipament de protecție și verifică categoria de măsurare a cordoanelor (de exemplu CAT III 1000 V / CAT IV 600 V).'},
+ {k:'cond',q:'Conectează clema N (albă) pe borna N.',c:()=>W.v[3]===3,ex:'Tensiunile de fază se măsoară față de N. Fără referință corectă, analizorul nu poate măsura tensiunile fază-neutru.'},
+ {k:'cond',q:'Conectează clemele U1 (roșu), U2 (galben) și U3 (albastru) pe bornele L1, L2 și L3.',c:()=>W.v[0]===0&&W.v[1]===1&&W.v[2]===2,ex:'În tablou conductoarele respectă codul IEC 60445 (L1 maro, L2 negru, L3 gri, N albastru, PE verde-galben), iar cordoanele analizorului au culorile canalelor. Contează corespondența canal–fază, nu culoarea.'},
+ {k:'goto',scr:'vah',q:'Pe analizor apasă MENIU, alege «Tensiune / curent / frecvență» cu săgețile și apasă OK. Tensiunile de fază trebuie să fie în jur de 230 V, cele între faze în jur de 400 V.',ex:'Verifici tensiunile înainte de clești: confirmă că bornele sunt cele corecte și că rețeaua este sub tensiune. Curenții sunt încă zero, fiindcă niciun clește nu e montat.'},
+ {k:'cond',q:'Montează cleștii: atinge A1, apoi cablul L1 în zona cleștilor; la fel A2 pe L2, A3 pe L3 și AN pe N. Dacă săgeata nu arată spre sarcină, selectează cleștele și apasă «Întoarce cleștele».',c:()=>[0,1,2,3].every(k=>W.c[k].on===k&&!W.c[k].r),ex:'Cleștele măsoară câmpul magnetic al conductorului. Inversarea lui schimbă semnul curentului; montarea pe altă fază îl defazează cu ±120°. Pentru curenți mari sau bare late se folosesc bobine Rogowski flexibile.'},
+ {k:'goto',scr:'conn',q:'Deschide MENIU → «Verificare conexiune».',ex:'Acest ecran rezumă testele automate: împământare, referința N, succesiunea fazelor, semnul puterii active și unghiul U–I pe fiecare fază.'},
+ {k:'cond',q:'Toate verificările trebuie să fie «OK». Dacă nu, corectează pe banc.',c:()=>diagOK(),ex:'Montajul este corect. Abia acum pornești o înregistrare lungă: o eroare de montaj invalidează puterile, energia și factorul de putere, deși tensiunile și curenții RMS par normali.'},
+ {k:'ch',q:'Deschide «Fazori». Într-un sistem cu succesiune directă, fazorul U2 față de U1 este:',o:['în urmă cu 120° (apare la −120°)','înainte cu 120° (apare la +120°)','în fază cu U1'],a:0,ex:'Fazorii se rotesc în sens trigonometric; U2 ajunge la maxim după U1, deci este reprezentat la −120°, iar U3 la +120° (−240°).'}]},
+{t:'Depanarea unui montaj greșit',sc:'wir',steps:[
+ {k:'goto',scr:'conn',q:'Un coleg a montat analizorul. Deschide MENIU → «Verificare conexiune» și citește avertismentele.',ex:'Valorile RMS corecte nu garantează un montaj corect. Uită-te la semnul lui P, la unghiul φ și la succesiunea fazelor.'},
+ {k:'goto',scr:'phas',q:'Deschide «Fazori» și compară fiecare curent cu tensiunea fazei sale.',ex:'La o sarcină inductivă tipică fiecare curent este puțin în urma tensiunii proprii (0–45°). Un curent opus (≈ 180°) înseamnă clește întors; ±120° înseamnă clește pe altă fază; U2 și U3 schimbate dau succesiune inversă.'},
+ {k:'cond',q:'Corectează montajul pe bancul de lucru până când toate verificările sunt «OK».',c:()=>diagOK(),ex:'Bravo. În practică notează în raport ce ai corectat și la ce oră: datele înregistrate înainte de corecție nu sunt valabile pentru puteri și energie.'},
+ {k:'ch',q:'Ce mărimi rămân corecte chiar și cu un clește întors?',o:['Curentul RMS și THDi','Puterea activă P','Factorul de putere total'],a:0,ex:'RMS și spectrul în procente nu depind de semnul curentului. P, Q, PF, energia și sensul puterii armonice depind.'}]},
+{t:'Armonici produse de convertizoare',sc:'vfd',steps:[
+ {k:'goto',scr:'scope',c:()=>ui.sc!=='V',q:'Apasă tasta OSCILOSCOP, apoi F2 «Curenți» (sau F3 «U + I»).',ex:'Curentul unui redresor trifazat în 6 pulsuri cu condensator în circuitul intermediar are două „cocoașe” pe semiperioadă: diodele conduc doar când tensiunea de linie depășește tensiunea din circuitul DC.'},
+ {k:'num',q:'Deschide «Tensiune / curent / frecvență» și citește factorul de vârf al curentului pe L1.',u:'',v:()=>M.ph[0].cfI,tol:.06,d:2,ex:'La o sinusoidă CF = √2 ≈ 1,41. Valorile mari arată un curent ascuțit, care solicită siguranțele, UPS-urile și generatoarele.'},
+ {k:'goto',scr:'harm',c:()=>ui.hq==='I',q:'Deschide «Armonici» și comută pe curent cu F1.',ex:'Spectrul arată fiecare armonică în procente din fundamentală.'},
+ {k:'num',q:'Citește THD-ul curentului pe faza L1.',u:'%',v:()=>M.ph[0].thdI,tol:.06,d:1,ex:'THDi de 40–45 % este tipic pentru convertizoare fără bobină de linie. Cu bobină de 3–5 % scade la 30–35 %, cu filtru activ sub 5–8 %.'},
+ {k:'ch',q:'Care este armonica de curent dominantă?',o:['a 3-a','a 5-a','a 7-a','a 11-a'],a:1,ex:'Un redresor cu p pulsuri generează armonicile h = k·p ± 1: pentru p = 6 rezultă 5, 7, 11, 13, 17, 19… cu amplitudini aproximativ I1/h. Armonicile triplen aproape lipsesc.'},
+ {k:'ch',q:'Armonica 5 într-un sistem trifazat simetric este de secvență:',o:['directă','inversă','homopolară'],a:1,ex:'h = 3k+1 directă (7, 13, 19); h = 3k−1 inversă (5, 11, 17); h = 3k homopolară (3, 9, 15). Componenta inversă dă în motoare un cuplu de frânare și încălzire suplimentară.'},
+ {k:'ch',q:'Comută pe tensiune (F1) și compară barele cu liniile roșii. Respectă tensiunea limitele EN 50160?',o:['Da: THDu ≈ 6 % < 8 % și armonicile individuale sunt sub limite','Nu: THDu depășește 8 %'],a:0,ex:'Distorsiunea tensiunii depinde de curentul armonic și de impedanța rețelei (Uh = Zh·Ih). Același VFD într-o rețea slabă poate depăși limitele. Soluții: bobine de linie, filtre pasive sau active, redresoare cu 12/18 pulsuri sau cu front activ (AFE).'}]},
+{t:'Puterile P, Q, S, D și factorul de putere',sc:'vfd',steps:[
+ {k:'goto',scr:'pow',q:'Deschide MENIU → «Putere».',ex:'Tabelul arată puterile pe faze și total; desenul arată paralelipipedul puterilor pentru selecția din F1–F4.'},
+ {k:'num',q:'Citește puterea aparentă totală S.',u:'kVA',v:()=>M.tot.S/1e3,tol:.05,d:1,ex:'S = U·I cu valori RMS adevărate, inclusiv armonicile.'},
+ {k:'ch',q:'De ce PF este mai mic decât cos φ?',o:['Din cauza puterii deformante D, produsă de armonicile de curent','Din cauza puterii reactive Q a fundamentalei','Din cauza dezechilibrului de tensiune'],a:0,ex:'cos φ (DPF) ține cont doar de defazajul fundamentalelor. PF = P/S include și armonicile: S² = P² + Q² + D². Aici Q este mic (cos φ ≈ 0,99), dar D este mare.'},
+ {k:'num',q:'Calculează D pe faza L1 din valorile afișate: D = √(S² − P² − Q²).',u:'kvar',v:()=>M.ph[0].D/1e3,tol:.08,d:1,ex:'D (Budeanu) adună produsele dintre tensiuni și curenți de ordine diferite. Unele analizoare afișează puterea nonactivă N = √(S² − P²); IEEE 1459 descompune S în S1 și SN (cu DI, DV, SH).'},
+ {k:'ch',q:'Dacă tensiunea este aproape sinusoidală, care relație este corectă?',o:['PF ≈ cos φ / √(1 + THDi²)','PF ≈ cos φ · (1 + THDi)','PF = cos φ întotdeauna'],a:0,ex:'Cu THDi = 0,44 și cos φ = 0,99: PF ≈ 0,99 / 1,093 ≈ 0,91. Condensatoarele nu cresc acest PF și pot provoca rezonanță; soluția este filtrarea armonicilor.'},
+ {k:'ch',q:'Rândul «P armonici» este negativ. Ce înseamnă?',o:['Sarcina trimite putere armonică spre rețea: ea este sursa armonicilor','Analizorul este montat greșit','Sarcina produce putere activă utilă'],a:0,ex:'Ph = Σ Uh·Ih·cos φh (h ≥ 2) este negativă la sarcinile neliniare, care transformă o parte din puterea fundamentală în putere armonică trimisă în rețea. Semnul Ph se folosește, cu precauție, la localizarea surselor de armonici.'}]},
+{t:'Compensarea puterii reactive',sc:'pf',steps:[
+ {k:'goto',scr:'pow',q:'Deschide MENIU → «Putere».',ex:'Observă Q mare față de P și diferența mică dintre PF și cos φ: aici problema este defazajul, nu armonicile.'},
+ {k:'num',q:'Citește cos φ total (DPF).',u:'',v:()=>M.tot.DPF,abs:.015,d:3,ex:'cos φ ≈ 0,68 înseamnă că pentru fiecare kW se transportă circa 1,08 kvar.'},
+ {k:'num',q:'Calculează puterea bateriei pentru cos φ = 0,95: Qc = P·(tg φ1 − tg φ2).',u:'kvar',v:()=>{const P=M.tot.P1/1e3,c=M.tot.DPF;return P*(Math.tan(Math.acos(c))-Math.tan(Math.acos(.95)))},tol:.08,d:1,ex:'tg φ2 = tg(arccos 0,95) = 0,329. În practică se alege treapta standard superioară, cu reglaj automat în trepte, ca să nu supracompensezi la sarcină mică.'},
+ {k:'ch',q:'Ce efect are compensarea asupra curentului de linie?',o:['Scade, pentru că dispare o parte din componenta reactivă','Crește','Rămâne neschimbat'],a:0,ex:'I ∝ P / cos φ: de la 0,68 la 0,95 curentul scade cu circa 28 %, pierderile ∝ I² cu circa 49 %, iar căderea de tensiune se reduce.'},
+ {k:'ch',q:'Ce verifici înainte de a monta bateria într-o instalație cu VFD?',o:['Frecvența de rezonanță h_r = √(Ssc/Qc); aleg baterie cu bobine de dezacord','Nimic, condensatoarele filtrează armonicile','Doar frecvența rețelei'],a:0,ex:'Vezi lecția despre rezonanță: o baterie fără bobine poate amplifica armonicile existente.'}]},
+{t:'Rezonanța bateriei de condensatoare',sc:'res',steps:[
+ {k:'goto',scr:'harm',c:()=>ui.hq==='V',q:'Deschide «Armonici» pe tensiune.',ex:'Liniile roșii sunt limitele EN 50160.'},
+ {k:'ch',q:'Ce armonică de tensiune depășește limita EN 50160?',o:['a 5-a','a 7-a','a 11-a','a 3-a'],a:1,ex:'Limita pentru h7 este 5 % din Un; aici U7 ≈ 7 %.'},
+ {k:'num',q:'Estimează ordinul de rezonanță pentru Ssc = 25 MVA și Qc = 0,5 Mvar: h_r = √(Ssc/Qc).',u:'',v:()=>Math.sqrt(50),tol:.03,d:2,ex:'h_r ≈ 7,07, adică 354 Hz. Bateria în paralel cu inductanța rețelei formează un circuit rezonant paralel: impedanța văzută de curenții armonici apropiați crește mult, iar tensiunea armonică se amplifică.'},
+ {k:'ch',q:'Cum se elimină problema?',o:['Bobine de dezacord în serie cu condensatoarele (p = 7 %, fr ≈ 189 Hz)','Mai multe condensatoare','Siguranțe mai mari'],a:0,ex:'Cu p = 7 %: fr = 50/√0,07 ≈ 189 Hz (h ≈ 3,8), sub armonica 5. Bateria devine inductivă pentru 5, 7, 11… și nu mai rezonează. Alternativ: filtre acordate sau active.'},
+ {k:'goto',scr:'std',q:'Deschide MENIU → «Raport EN 50160» și vezi verdictul pe săptămâna simulată.',ex:'Raportul arată neconformitate la armonicile individuale (h7) și, la limită, la THDu.'}]},
+{t:'Goluri de tensiune la pornirea motorului',sc:'mot',steps:[
+ {k:'goto',scr:'evt',q:'Deschide MENIU → «Goluri și supratensiuni».',ex:'Analizorul urmărește Urms(½) față de pragurile de 90 %, 5 % și 110 %.'},
+ {k:'cond',q:'Apasă F1 «Pornire motor» sau așteaptă pornirea automată.',c:()=>!!lastMot(),ex:'Evenimentul apare în listă, iar graficul arată Urms(½) pe cele trei faze.'},
+ {k:'num',q:'Citește tensiunea reziduală a golului.',u:'%',v:()=>lastMot()?lastMot().v:NaN,abs:1.2,d:1,ex:'Tensiunea reziduală este cea mai mică valoare Urms(½) din timpul evenimentului, în % din Uref.'},
+ {k:'num',q:'Citește durata golului.',u:'s',v:()=>lastMot()?lastMot().d:NaN,abs:.05,d:2,ex:'Durata se măsoară de la prima semiperioadă sub 90 % până la revenirea peste 90 % plus histereza (2 %).'},
+ {k:'ch',q:'În ce celulă a tabelului EN 50160 se încadrează? (F5 arată tabelul)',o:['u 90–80 %, 10–200 ms','u 80–70 %, 0,5–1 s','u 70–40 %, 0,2–0,5 s','întrerupere scurtă'],a:1,ex:'Golurile de 70–80 % sub 1 s sunt tipice la pornirea directă a motoarelor mari. Contactoarele cad de obicei sub 60–70 % mai mult de câteva perioade, iar unele convertizoare se opresc chiar la 85 %.'},
+ {k:'ch',q:'Ce soluție reduce golul la pornire?',o:['Soft-starter sau convertizor de frecvență','Neutru cu secțiune mai mare','Filtru de armonici'],a:0,ex:'La pornire directă curentul este 5–7·In cu cos φ de 0,2–0,4; ΔU ≈ (R·cos φ + X·sin φ)·I. Soft-starterul limitează curentul la 2–4·In, convertizorul la circa In.'}]},
+{t:'Dezechilibru și curentul în neutru',sc:'unb',steps:[
+ {k:'goto',scr:'unb',q:'Deschide MENIU → «Dezechilibru».',ex:'Componentele simetrice se calculează din fazorii fundamentalei.'},
+ {k:'num',q:'Citește factorul de dezechilibru u2.',u:'%',v:()=>M.u2,tol:.08,d:2,ex:'u2 = U2/U1 · 100 %.'},
+ {k:'ch',q:'Este respectată limita EN 50160?',o:['Da, u2 ≤ 2 %','Nu, u2 > 2 %'],a:1,ex:'EN 50160 cere u2 ≤ 2 % în 95 % din intervalele de 10 minute ale săptămânii. Un motor alimentat cu 2,3 % tensiune inversă are pierderi suplimentare importante.'},
+ {k:'goto',scr:'vah',q:'Deschide «Tensiune / curent / frecvență» și compară curentul din neutru cu cei de fază.',ex:'IN este comparabil cu curenții de fază, deși sarcina „ar trebui” să se compenseze parțial.'},
+ {k:'ch',q:'De ce curentul din neutru este atât de mare?',o:['Armonicile triplen (3, 9, 15) sunt homopolare și se adună în neutru','Neutrul are rezistență prea mare','Frecvența este prea mică'],a:0,ex:'Armonica 3 a celor trei faze este în fază, deci IN,3 = I3,L1 + I3,L2 + I3,L3. La multe sarcini monofazate electronice IN poate depăși curentul de fază; neutrul se dimensionează corespunzător.'},
+ {k:'goto',scr:'harm',c:()=>ui.hq==='I'&&ui.hp===3,q:'În «Armonici», comută pe curent (F1) și alege faza N (F2 sau ▲ ▼).',ex:'Spectrul neutrului este dominat de armonica 3 (150 Hz).'}]},
+{t:'Flicker de la sarcini fluctuante',sc:'flk',steps:[
+ {k:'goto',scr:'flk',q:'Deschide MENIU → «Flicker».',ex:'Pst se actualizează la 10 min, Plt la 2 h; Pst (1 min) este o estimare rapidă.'},
+ {k:'num',q:'Citește Pst (10 min) pe faza L2.',u:'',v:()=>FL.p10[1],tol:.12,d:2,ex:'Pst > 1 înseamnă flicker deranjant.'},
+ {k:'ch',q:'Ce înseamnă Pst = 1?',o:['Pragul la care flickerul devine iritant pentru majoritatea observatorilor','O fluctuație de tensiune de 1 %','O variație de frecvență de 1 Hz'],a:0,ex:'Flickermetrul IEC 61000-4-15 modelează lanțul lampă–ochi–creier (lampă incandescentă de 60 W / 230 V). Pst = 1 este pragul de iritare.'},
+ {k:'ch',q:'Ce limită impune EN 50160?',o:['Plt ≤ 1 în 95 % din timp','Pst ≤ 0,5 permanent','Nu există limită'],a:0,ex:'Plt = ∛(Σ Pst³/12) pe 2 ore. Soluții: alimentare dintr-un punct cu Ssc mai mare, compensatoare statice (SVC, STATCOM), condensatoare serie.'},
+ {k:'ch',q:'De ce L3 are flicker mult mai mic?',o:['Mașinile de sudură sunt conectate între L1 și L2','Faza L3 are tensiune mai mare','Cleștele de pe L3 este întors'],a:0,ex:'Sarcinile bifazate produc căderi de tensiune pe fazele de care sunt legate; flickerul se măsoară pe tensiune, deci cleștii nu îl influențează.'}]},
+{t:'Raportul EN 50160',sc:'unb',steps:[
+ {k:'goto',scr:'std',q:'Deschide MENIU → «Raport EN 50160».',ex:'Raportul se bazează pe o săptămână simulată de valori la 10 minute.'},
+ {k:'ch',q:'Ce parametru este neconform în această instalație?',o:['Frecvența','Variațiile de tensiune','Dezechilibrul de tensiune','Flickerul'],a:2,ex:'Sarcinile monofazate repartizate inegal dau u2 peste 2 % în orele de lucru.'},
+ {k:'ch',q:'Ce agregare folosește EN 50160 pentru tensiune, armonici și dezechilibru?',o:['Valori RMS pe 10 minute, evaluate pe o săptămână','Valori instantanee','Medii pe o oră, pe o zi'],a:0,ex:'Clasa A (IEC 61000-4-30) agregă 10 perioade (200 ms) → 150 perioade (3 s) → 10 min → 2 h; evaluarea se face pe cel puțin o săptămână, cu intervalele afectate de evenimente marcate.'},
+ {k:'cond',q:'Apasă SALVEAZĂ ca să păstrezi captura raportului în memorie.',c:()=>MEM.length>0,ex:'Capturile din Memorie se pot reafișa oricând (MENIU → Memorie → OK).'},
+ {k:'ch',q:'Apare factorul de putere în EN 50160?',o:['Nu: EN 50160 descrie tensiunea furnizată, nu sarcina','Da, cu limita 0,9'],a:0,ex:'Factorul de putere ține de reglementările tarifare (în România, energia reactivă se facturează față de un factor de putere neutral de 0,9), nu de EN 50160.'}]}
+];
+const T={li:-1,si:0,ok:false,fb:'',sel:null,tries:0,done:{},fin:''};
+try{T.done=JSON.parse(localStorage.getItem('pqsim-done')||'{}')||{}}catch(e){}
+function tutRender(){const el=$('#tut');
+ if(T.li<0){el.innerHTML=`<h2>Tutorial ghidat</h2>${T.fin?`<div class="fb ok">${T.fin}</div>`:''}<p>Alege o lecție. Fiecare încarcă scenariul potrivit și te conduce pas cu pas prin montaj, meniuri și interpretare. Între timp poți folosi liber analizorul.</p><ol class="ls">${LES.map((l,i)=>`<li><button data-ta="open" data-i="${i}"><b>${i+1}. ${l.t}</b><span>${SCN[l.sc].s} · ${l.steps.length} pași</span>${T.done[i]?'<em>Finalizată</em>':''}</button></li>`).join('')}</ol>`;return}
+ const l=LES[T.li],st=l.steps[T.si],n=l.steps.length;let h=`<div class="lh"><button class="lnk" data-ta="back">← Toate lecțiile</button><span>Pasul ${T.si+1} din ${n}</span></div><h2>${l.t}</h2><div class="pg"><i style="width:${(T.si+(T.ok?1:0))/n*100}%"></i></div>`;
+ if(sc.id!==l.sc)h+=`<p class="warn">Lecția folosește scenariul «${SCN[l.sc].n}». <button class="lnk" data-ta="reload">Reîncarcă scenariul</button></p>`;
+ h+=`<p class="q">${st.q}</p>`;
+ if(!T.ok){if(st.k==='ch')h+=`<div class="ops">${st.o.map((o,j)=>`<button class="op ${T.sel===j?'on':''}" data-ta="pick" data-j="${j}">${o}</button>`).join('')}</div><button class="btn pri" data-ta="chk">Verifică</button>`;
+  else if(st.k==='num')h+=`<div class="nr"><input id="ans" inputmode="decimal" autocomplete="off" aria-label="Răspuns"><span>${st.u}</span><button class="btn pri" data-ta="chk">Verifică</button>${T.tries>=2?'<button class="btn" data-ta="show">Arată răspunsul</button>':''}</div>`;
+  else h+=`<p style="color:var(--mut);font-size:14px">Pasul se bifează automat când îl faci pe analizor sau pe banc.</p>`}
+ h+=T.fb;
+ if(T.ok)h+=`<div class="ex"><b>De reținut.</b> ${st.ex||''}</div><button class="btn pri" data-ta="next">${T.si<n-1?'Pasul următor':'Termină lecția'}</button>`;
+ el.innerHTML=h;const a=$('#ans');if(a)a.addEventListener('keydown',e=>{if(e.key==='Enter')tutAct('chk')})}
+function tutCheck(){if(T.li<0||T.ok)return;const st=LES[T.li].steps[T.si];
+ if((st.k==='goto'&&ui.scr===st.scr&&(!st.c||st.c()))||(st.k==='cond'&&st.c())){T.ok=true;T.fb='<div class="fb ok">Gata, pas îndeplinit.</div>';tutRender()}}
+function startLesson(i){const l=LES[i];Object.assign(T,{li:i,si:0,ok:false,fb:'',sel:null,tries:0,fin:''});setScenario(l.sc,l.w==='empty'?EMW():null);if(!pwr){pwr=true}go('menu');tutRender();tutCheck()}
+function tutAct(a,t){const l=LES[T.li],st=l&&l.steps[T.si];
+ if(a==='open')return startLesson(+t.dataset.i);
+ if(a==='back'){T.li=-1;T.fin='';return tutRender()}
+ if(a==='reload')return startLesson(T.li);
+ if(a==='pick'){T.sel=+t.dataset.j;return tutRender()}
+ if(a==='chk'){if(st.k==='ch'){if(T.sel==null)T.fb='<div class="fb bad">Alege un răspuns.</div>';else if(T.sel===st.a){T.ok=true;T.fb='<div class="fb ok">Corect.</div>'}else{T.tries++;T.fb='<div class="fb bad">Nu chiar. Uită-te din nou pe ecranul analizorului și mai încearcă.</div>'}}
+  else{const x=parseFloat(($('#ans').value||'').replace(',','.').replace('−','-')),e=st.v();if(!isFinite(x))T.fb='<div class="fb bad">Scrie o valoare numerică.</div>';
+   else if(!isFinite(e))T.fb='<div class="fb bad">Încă nu există o valoare de comparat. Fă întâi pasul anterior.</div>';
+   else if(Math.abs(x-e)<=(st.abs!=null?st.abs:Math.abs(e)*st.tol)){T.ok=true;T.fb=`<div class="fb ok">Corect. Valoarea de referință acum: ${fmt(e,st.d)} ${st.u}.</div>`}
+   else{T.tries++;T.fb=`<div class="fb bad">Nu se potrivește (${fmt(x,st.d)} ${st.u}). Valorile fluctuează ușor; ai voie la o abatere mică. Verifică ecranul și unitatea.</div>`}}
+  return tutRender()}
+ if(a==='show'){T.ok=true;T.fb=`<div class="fb bad">Răspuns: ${fmt(st.v(),st.d)} ${st.u}</div>`;return tutRender()}
+ if(a==='next'){if(T.si<l.steps.length-1){Object.assign(T,{si:T.si+1,ok:false,fb:'',sel:null,tries:0});tutRender();tutCheck()}
+  else{T.done[T.li]=1;try{localStorage.setItem('pqsim-done',JSON.stringify(T.done))}catch(e){}T.fin=`Ai terminat lecția «${l.t}».`;T.li=-1;tutRender()}}}
+
+/* ---------- scenario & clock ---------- */
+function setScenario(id,wf){sc=SCN[id];$('#scSel').value=id;$('#scd').innerHTML=`<b>${sc.n}.</b> ${sc.d}`;
+ W=wf?wf:OKW();if(sc.rw&&!wf){const e=ERR[Math.floor(Math.random()*ERR.length)];e(W);if(Math.random()<.35){const e2=ERR[Math.floor(Math.random()*ERR.length)];e2(W)}if(wOK())W.c[1].r=1}
+ EV=[];EFF=[];evSel=-1;LOG=[];BS=null;nextAuto=tickN+(sc.auto?50:1e9);hold=false;ui.rc=false;flInit();
+ for(let j=60;j>0;j--){const t=simT-j*speed;load=1+.05*Math.sin(2*Math.PI*t/1800)+.012*gs();logRec(measure(t))}
+ const b=measure(simT,0);E={on:1,t:7200,p:b.tot.P*2,q:b.tot.Q*2,s:b.tot.S*2};
+ WK=week(12345);M=measure(simT);renderBench();render()}
+function tick(){tickN++;simT+=speed;load=1+.05*Math.sin(2*Math.PI*simT/1800)+.012*gs();
+ if(boot>0){boot--;render();return}
+ let fired=false;if(sc.auto&&tickN>=nextAuto){nextAuto=tickN+45+Math.floor(Math.random()*25);fired=true;addEvent(sc.auto)}
+ const m=measure(fired?simT+.25:simT);flUpd();if(tickN%CFG.li===0||fired)logRec(m);
+ if(E.on){E.t+=speed;E.p+=m.tot.P*speed/3600;E.q+=m.tot.Q*speed/3600;E.s+=m.tot.S*speed/3600}
+ if(!hold)M=m;$('#led').classList.toggle('on',pwr&&tickN%2===0);
+ render();tutCheck()}
+
+/* ---------- wiring up ---------- */
+$('#scSel').innerHTML=SC.map(s=>`<option value="${s.id}">${s.n}</option>`).join('');
+$('#scSel').addEventListener('change',e=>{setScenario(e.target.value);tutRender()});
+$('#spSel').addEventListener('change',e=>{speed=+e.target.value});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-k],[data-mi],[data-h],[data-ev],[data-ta],[data-ba],[data-b],[data-bt],[data-bc]');if(!t)return;
+ if(t.dataset.k){const k=t.dataset.k;key(k);return}
+ if(t.dataset.mi!=null){if(!pwr||boot)return;ui.mi=+t.dataset.mi;go(MENU[ui.mi][0]);return}
+ if(t.dataset.h){ui.hs=+t.dataset.h;render();return}
+ if(t.dataset.ev){evSel=+t.dataset.ev;render();return}
+ if(t.dataset.ta){tutAct(t.dataset.ta,t);return}
+ if(t.dataset.ba){benchAct(t.dataset.ba);return}
+ benchClick(t)});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'esc',m:'menu',M:'menu',h:'hold',H:'hold','1':'f0','2':'f1','3':'f2','4':'f3','5':'f4'}[e.key];
+ if(!m||e.ctrlKey||e.metaKey||e.altKey)return;if(m==='ok'&&e.target.closest('button'))return;e.preventDefault();const b=document.querySelector(`[data-k="${m}"]`);if(b){b.classList.add('pr');setTimeout(()=>b.classList.remove('pr'),120)}key(m)});
+const roB=new ResizeObserver(()=>render());roB.observe($('#body'));
+const roF=new ResizeObserver(()=>renderBench());roF.observe($('#bfig'));
+setScenario('vfd');go('scope');tutRender();
+setInterval(tick,1000);
+}
+</script>
+</body>
+</html>
